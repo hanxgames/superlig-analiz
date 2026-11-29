@@ -1,0 +1,31 @@
+# Süper Lig Maç Analizi
+
+Süper Lig'de oynanacak her maç için formül tabanlı tahmin ve maç analizi üreten statik site.
+Eğlence ve içerik üretimi amaçlıdır; kesinlik taşımaz, bahis tavsiyesi değildir.
+
+## Nasıl çalışır
+
+| Adım | Komut | Ne yapar |
+|---|---|---|
+| Veri | `node scripts/fetch.mjs --fresh` | ESPN ve FotMob'dan fikstür, sonuç, maç istatistiği, kadro, xG, sakat/cezalı, hakem verisini çeker (`raw/`) |
+| Model | `node scripts/build.mjs` | Takım güçlerini, tahminleri, sezon simülasyonunu ve geriye dönük testi hesaplar (`site/data.json`) |
+| Paket | `node scripts/pages.mjs` | `site/` içeriğini yayına hazır hâle getirir (`dist/`) |
+
+Node 22 ve `curl` dışında bağımlılık yoktur.
+
+## Otomatik güncelleme
+
+`.github/workflows/yayinla.yml` her gün dört kez (ve `main` dalına her gönderimde) veriyi yeniden çeker,
+modeli çalıştırır ve GitHub Pages'e yayınlar. Elle tetiklemek için: Actions → "Veriyi güncelle ve yayınla" → Run workflow.
+
+Kurulum için depo ayarlarında **Settings → Pages → Source: GitHub Actions** seçilmelidir.
+
+## Model özeti
+
+- Zaman ağırlıklı Poisson (Dixon–Coles) hücum/savunma katsayıları; hedef değer gol ve xG karışımı
+- Elo reytingi, son 5 maç formu, dinlenme süresi ve Avrupa takvimi düzeltmeleri
+- Skor matrisi üzerinden sonuç, gol sayısı ve karşılıklı gol olasılıkları
+- Oyuncu bazında gol payı; sakat ve cezalıların beklenen gole etkisi
+- 20.000 tekrarlı sezon simülasyonu ve yalnızca geçmiş veriyle yapılan geriye dönük test
+
+Ayrıntılar sitedeki **Model** sayfasında.

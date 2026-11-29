@@ -1,0 +1,54 @@
+name: Veriyi güncelle ve yayınla
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Her gün 4 kez (UTC 03:17, 09:17, 15:17, 21:17)
+    - cron: '17 3,9,15,21 * * *'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ham veri önbelleği
+        uses: actions/cache@v4
+        with:
+          path: raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+      - name: Veriyi çek
+        run: node scripts/fetch.mjs --fresh
+      - name: Modeli çalıştır
+        run: node scripts/build.mjs
+      - name: Sayfayı paketle
+        run: node scripts/pages.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
