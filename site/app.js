@@ -174,17 +174,17 @@ const CMP = [
   ['Oyun kontrolü', [['poss', 'Topla oynama %', 1, 1], ['passes', 'Pas / maç', 0, 1], ['passAcc', 'Pas isabeti', 'p', 1], ['duel', 'İkili mücadele kazanma', 'p', 1], ['aerial', 'Hava topu kazanma', 'p', 1], ['drb', 'Başarılı çalım / maç', 1, 1]]],
   ['Disiplin', [['fouls', 'Faul / maç', 1, -1], ['foulsA', 'Kazandığı faul / maç', 1, 0], ['yc', 'Sarı kart / maç', 2, -1], ['rc', 'Kırmızı kart (toplam)', 0, -1]]],
   ['Maç akışı', [['sf', 'İlk golü attığı maç', 0, 1], ['sfPpg', 'Öne geçince maç başı puan', 2, 1], ['cfPpg', 'Geriye düşünce maç başı puan', 2, 1], ['behindWon', 'Geriden gelip aldığı puan', 0, 1], ['leadLost', 'Öndeyken kaybettiği puan', 0, -1], ['h1gf', 'İlk yarı attığı gol', 0, 1], ['h1ga', 'İlk yarı yediği gol', 0, -1], ['h2gf', 'İkinci yarı attığı gol', 0, 1], ['h2ga', 'İkinci yarı yediği gol', 0, -1], ['lateF', '76+ dakikada attığı gol', 0, 1], ['lateA', '76+ dakikada yediği gol', 0, -1]]],
-  ['Kadro', [['t:squadValue', 'Kadro değeri (milyon €)', 1, 1], ['t:xiValue', 'Son 11 değeri (milyon €)', 1, 1], ['t:rating', 'Maç reytingi ortalaması', 2, 1], ['t:xiAge', 'Son 11 yaş ortalaması', 1, 0], ['t:changes', 'Maç başı 11 değişikliği', 1, 0], ['t:att', 'İç saha seyirci ortalaması', 0, 0]]],
+  ['Kadro', [['t:squadValue', 'Kadro değeri (milyon €)', 1, 1], ['t:xiValue', 'Son 11 değeri (milyon €)', 1, 1], ['t:rating', 'Maç reytingi ortalaması', 2, 1], ['t:xiAge', 'Son 11 yaş ortalaması', 1, 0], ['t:changes', 'Maç başı 11 değişikliği', 1, 0], ['t:attn', 'İç saha seyirci ortalaması', 0, 0]]],
   ['Maç profili', [['o25', '2,5 gol üstü biten maç', 'p', 0], ['btts', 'İki takımın da gol attığı maç', 'p', 0], ['ftsPct', 'Gol atamadığı maç oranı', 'p', -1]]],
 ];
 const fv = (v, f) => v == null ? '–' : f === 'p' ? pct(v) : nf(v, f);
-function cmpBlock(fx) {
-  const H = T(fx.h), A = T(fx.a), sp = UI.split;
+function cmpGroups(fx, sp) {
+  const H = T(fx.h), A = T(fx.a);
   const hs = sp === 'venue' ? H.home : sp === 'l5' ? H.l5 : H.all, as = sp === 'venue' ? A.away : sp === 'l5' ? A.l5 : A.all;
   const hr = sp === 'venue' ? H.ranks.home : sp === 'l5' ? null : H.ranks.all, ar = sp === 'venue' ? A.ranks.away : sp === 'l5' ? null : A.ranks.all;
-  let html = '';
+  const groups = [];
   for (const [grp, rows] of CMP) {
-    html += `<div class="cmpgrp">${grp}</div><div class="cmp">`;
+    let html = `<div class="cmpgrp">${grp}</div><div class="cmp">`;
     for (const [k, lab, f, dir] of rows) {
       const tk = k.startsWith('t:'), a = tk ? H[k.slice(2)] : hs[k], b = tk ? A[k.slice(2)] : as[k]; if (a == null && b == null) continue;
       const lo = Math.min(a ?? 0, b ?? 0, 0), x = (a ?? 0) - lo, y = (b ?? 0) - lo, tot = x + y || 1;
@@ -194,16 +194,20 @@ function cmpBlock(fx) {
         <div class="duo" title="${esc(H.name)} ${fv(a, f)} · ${esc(A.name)} ${fv(b, f)}"><i class="h" style="flex:${Math.max(x / tot, 0.02)}"></i><i class="a" style="flex:${Math.max(y / tot, 0.02)}"></i></div>
         <div class="v r ${better < 0 ? 'win' : better > 0 ? 'lose' : ''}">${ar?.[k] ? `<small>${ar[k]}.</small>` : ''}${fv(b, f)}</div>`;
     }
-    html += '</div>';
+    groups.push([grp, html + '</div>']);
   }
+  return groups;
+}
+function cmpBlock(fx) {
+  const H = T(fx.h), A = T(fx.a), sp = UI.split, html = cmpGroups(fx, sp).map(g => g[1]).join('');
   const seg = [['all', 'Sezon geneli'], ['venue', 'İç saha / deplasman'], ['l5', 'Son 5 maç']].map(([k, l]) => `<button type="button" data-split="${k}" aria-pressed="${sp === k}">${l}</button>`).join('');
   return `<section class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Takım karşılaştırması</h2><div class="seg" role="group" aria-label="Karşılaştırma kapsamı">${seg}</div></div>
     <div class="row sub" style="justify-content:space-between;margin-bottom:10px"><span class="tm">${badge(fx.h, 'sm')}${esc(H.name)}${sp === 'venue' ? ' (iç saha)' : ''}</span><span class="tm">${esc(A.name)}${sp === 'venue' ? ' (deplasman)' : ''}${badge(fx.a, 'sm')}</span></div>
     ${html}<p class="sub" style="margin-top:12px">Değerin yanındaki küçük sayı, o metrikte 18 takım arasındaki sırayı gösterir (1 = en iyi). Kadro satırları her kapsamda sezon değeridir.</p></section>`;
 }
-function heat(o) {
+function heat(o, pdf = false) {
   const mx = o.scores[0][2]; let h = '<div class="ax"></div>' + [0, 1, 2, 3, 4, 5].map(j => `<div class="ax">${j}</div>`).join('');
-  for (let i = 0; i <= 5; i++) { h += `<div class="ax">${i}</div>`; for (let j = 0; j <= 5; j++) { const p = o.m[i][j]; h += `<div class="cell ${i === o.scores[0][0] && j === o.scores[0][1] ? 'top' : ''}" style="--p:${Math.round(p / mx * 62)}" title="${i}-${j}: ${pct(p, 1)}">${p >= 0.005 ? nf(p * 100, 0) : ''}</div>`; } }
+  for (let i = 0; i <= 5; i++) { h += `<div class="ax">${i}</div>`; for (let j = 0; j <= 5; j++) { const p = o.m[i][j]; const top = i === o.scores[0][0] && j === o.scores[0][1]; h += `<div class="cell ${top && !pdf ? 'top' : ''}" style="--p:${Math.round(p / mx * 62)}${pdf ? `;background:rgba(42,111,219,${(p / mx * 0.62).toFixed(3)})${top ? ';box-shadow:0 0 0 2px #14201C' : ''}` : ''}" title="${i}-${j}: ${pct(p, 1)}">${p >= 0.005 ? nf(p * 100, 0) : ''}</div>`; } }
   return `<div class="scroll"><div class="hm" role="img" aria-label="Skor olasılık matrisi">${h}</div></div>`;
 }
 function waterfall(fx, o) {
@@ -228,9 +232,9 @@ function xiBlock(tid, abs) {
   return `<div class="xi">${['G', 'D', 'M', 'F'].map(l => `<div class="ln"><b>${L[l]}</b>${xi.filter(p => p.pos === l).map(p => `<span class="chip">${esc(p.n)}</span>`).join('') || '<span class="mut">–</span>'}</div>`).join('')}</div>
     <p class="sub" style="margin-top:8px">Son maçtaki diziliş: ${esc(t.lastFormation || '–')} · son üç maçın ilk 11'lerine göre</p>`;
 }
-function scorers(tid, lam, abs) {
+function scorers(tid, lam, abs, pdf = false) {
   const ps = T(tid).players.filter(p => !abs.has(p.id) && p.gs > 0.02).map(p => ({ p, pr: 1 - Math.exp(-lam * p.gs) })).sort((a, b) => b.pr - a.pr).slice(0, 6);
-  return `<div class="scroll"><table><thead><tr><th class="l">Oyuncu</th><th>Gol</th><th>xG</th><th>Asist</th><th>Reyting</th><th>Gol atma olasılığı</th></tr></thead><tbody>${ps.map(({ p, pr }) => `<tr><td class="l">${esc(p.n)} <span class="mut">${p.pos}</span></td><td>${p.g}</td><td>${nf(p.xg, 1)}</td><td>${p.a}</td><td>${p.fr != null ? nf(p.fr, 2) : '–'}</td><td>${pct(pr)}<span class="cellbar"><i style="width:${Math.min(100, pr * 160)}%"></i></span></td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll sc"><table><thead><tr><th class="l">Oyuncu</th><th>Gol</th><th>xG</th>${pdf ? '' : '<th>Asist</th>'}<th>Reyting</th><th>${pdf ? 'Gol olasılığı' : 'Gol atma olasılığı'}</th></tr></thead><tbody>${ps.map(({ p, pr }) => `<tr><td class="l">${esc(p.n)} <span class="mut">${p.pos}</span></td><td>${p.g}</td><td>${nf(p.xg, 1)}</td>${pdf ? '' : `<td>${p.a}</td>`}<td>${p.fr != null ? nf(p.fr, 2) : '–'}</td><td>${pct(pr)}<span class="cellbar"><i style="width:${Math.min(100, pr * 160)}%"></i></span></td></tr>`).join('')}</tbody></table></div>`;
 }
 function absentBlock(fx, tid, abs) {
   const out = outOf(fx, tid), oById = Object.fromEntries((out || []).filter(o => o.p).map(o => [o.p, o]));
@@ -251,9 +255,9 @@ function formBlock(tid) {
   const f = formOf(tid, 6).reverse();
   return `<div class="scroll"><table><tbody>${f.map(x => `<tr><td class="l mut">${fDay.format(new Date(x.m.d))}</td><td class="l">${x.home ? 'İç saha' : 'Deplasman'}</td><td class="l">${esc(T(x.opp).name)}</td><td class="c num">${x.f} – ${x.a}</td><td class="c"><span class="res ${x.r}">${x.r}</span></td><td title="xG">${x.m.st ? nf(x.m.st[x.home ? 0 : 1][7], 1) + ' – ' + nf(x.m.st[x.home ? 1 : 0][7], 1) : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function spark(arr) {
+function spark(arr, col = 'var(--seq)') {
   if (!arr || arr.length < 2) return ''; const mn = Math.min(...arr), mx = Math.max(...arr), W = 300, Hh = 44, x = i => 4 + i / (arr.length - 1) * (W - 8), y = v => Hh - 6 - (v - mn) / (mx - mn || 1) * (Hh - 12);
-  return `<svg class="spark" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Elo gelişimi: ${arr[0]} → ${arr[arr.length - 1]}"><polyline fill="none" stroke="var(--seq)" stroke-width="2" vector-effect="non-scaling-stroke" points="${arr.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/><circle cx="${x(arr.length - 1)}" cy="${y(arr[arr.length - 1])}" r="3.5" fill="var(--seq)"/></svg>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Elo gelişimi: ${arr[0]} → ${arr[arr.length - 1]}"><polyline fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke" points="${arr.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/><circle cx="${x(arr.length - 1)}" cy="${y(arr[arr.length - 1])}" r="3.5" fill="${col}"/></svg>`;
 }
 
 // yorum üretimi
@@ -325,7 +329,7 @@ function infoStrip(fx) {
   const I = fx.info; if (!I) return ''; const t = [];
   if (I.ref) t.push([esc(I.ref.name), `Hakem${I.ref.yc ? ` · maç başı ${nf(I.ref.yc)} sarı (lig ort. ${nf(I.ref.ycAvg)})` : ''}${I.ref.n ? ` · ${I.ref.n} maç, ${I.ref.pen ?? 0} penaltı, ${I.ref.rc ?? 0} kırmızı` : ''}`]);
   if (I.wx) t.push([`${I.wx.t}°C · ${esc(trWx(I.wx))}`, `Hava tahmini${I.wx.rain != null ? ` · yağış olasılığı %${I.wx.rain}` : ''}`]);
-  if (I.st) t.push([esc(I.st.name), `${esc(I.st.city || '')}${I.st.cap ? ` · kapasite ${n0(I.st.cap)}` : ''}${T(fx.h).att ? ` · sezon ortalaması ${n0(T(fx.h).att)} seyirci` : ''}`]);
+  if (I.st) t.push([esc(I.st.name), `${esc(I.st.city || '')}${I.st.cap ? ` · kapasite ${n0(I.st.cap)}` : ''}${T(fx.h).attn ? ` · sezon ortalaması ${n0(T(fx.h).attn)} seyirci` : ''}`]);
   if (I.coach?.[0] || I.coach?.[1]) t.push([`${esc(I.coach[0] || '–')} · ${esc(I.coach[1] || '–')}`, 'Teknik direktörler']);
   return `<div class="tiles info">${t.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>`;
 }
@@ -349,9 +353,9 @@ function viewMatch(id) {
     ${infoStrip(fx)}
     <div class="grid2">
       <section class="panel"><h2>Maç analizi</h2><div class="prose"><p>${sm[0]}</p><p>${sm[1]}</p><ul>${ins.slice(0, 7).map(i => `<li>${i.t}</li>`).join('')}</ul></div></section>
-      <section class="panel stack"><h2>Paylaşım metni</h2><p class="sub">Analizin kısa hâli; kopyalayıp gönderinize yapıştırabilir, dilediğiniz gibi düzenleyebilirsiniz.</p>
+      <section class="panel stack"><h2>Paylaşım metni</h2><p class="sub">Analizin kısa hâli; kopyalayıp gönderinize yapıştırabilirsiniz. Görsel, özetin paylaşıma hazır kartıdır; PDF rapor bu sayfadaki bütün analizi tek dosyada toplar.</p>
         <textarea class="share" id="share-${fx.id}" readonly aria-label="Paylaşım metni">${esc(shareText(fx, o, ins))}</textarea>
-        <div class="row"><button class="btn" type="button" data-copy="share-${fx.id}">Metni kopyala</button><button class="btn ghost" type="button" data-viz-open aria-expanded="${UI.viz.open}">${UI.viz.open ? 'Görseli gizle' : 'Görsel oluştur'}</button><span class="sub" id="copy-msg" role="status"></span></div></section>
+        <div class="row"><button class="btn" type="button" data-copy="share-${fx.id}">Metni kopyala</button><button class="btn ghost" type="button" data-viz-open aria-expanded="${UI.viz.open}">${UI.viz.open ? 'Görseli gizle' : 'Görsel oluştur'}</button><button class="btn ghost" type="button" data-pdf>PDF rapor</button><button class="btn ghost" type="button" data-pdf-share hidden>PDF'i paylaş</button><span class="sub" id="copy-msg" role="status"></span></div></section>
     </div>
     ${UI.viz.open ? vizPanel() : ''}
 
@@ -435,12 +439,13 @@ function viewTeams() {
 }
 const RK = [['ppg', 'Maç başı puan', 2], ['xgf', 'Ürettiği xG / maç', 2], ['xga', 'Rakibe verdiği xG / maç', 2], ['bc', 'Net gol pozisyonu / maç', 2], ['bcA', 'Verdiği net pozisyon / maç', 2], ['tib', 'Rakip ceza sahasında topla buluşma', 1], ['duel', 'İkili mücadele kazanma', 'p'], ['gfpm', 'Attığı gol / maç', 2], ['gapm', 'Yediği gol / maç', 2], ['shots', 'Şut / maç', 1], ['shotsA', 'Rakibin şutu / maç', 1], ['conv', 'Şutu gole çevirme', 'p'], ['savePct', 'Kurtarış oranı', 'p'], ['poss', 'Topla oynama %', 1], ['passAcc', 'Pas isabeti', 'p'], ['corners', 'Korner / maç', 1], ['csPct', 'Gol yemediği maç oranı', 'p'], ['fouls', 'Faul / maç', 1], ['yc', 'Sarı kart / maç', 2], ['behindWon', 'Geriden gelip aldığı puan', 0], ['leadLost', 'Öndeyken kaybettiği puan', 0]];
 const PCOL = [['n', 'Oyuncu', 'l'], ['pos', 'Mevki', 'l'], ['age', 'Yaş'], ['ap', 'Maç'], ['st', 'İlk 11'], ['min', 'Dakika'], ['fr', 'Reyting'], ['g', 'Gol'], ['xg', 'xG'], ['a', 'Asist'], ['xa', 'xA'], ['kp', 'Şans yar.'], ['sh', 'Şut'], ['sot', 'İsabetli'], ['pm', '+/−'], ['da', 'Top kapma + pas arası'], ['yc', 'Sarı'], ['rc', 'Kırmızı'], ['mv', 'Değer (M€)']];
+const splitRow = (lab, x) => `<tr><td class="l">${lab}</td><td>${x.mp}</td><td>${x.w ?? 0}-${x.d ?? 0}-${x.l ?? 0}</td><td>${x.gf ?? 0}:${x.ga ?? 0}</td><td>${nf(x.ppg)}</td><td>${nf(x.xgf)}</td><td>${nf(x.xga)}</td><td>${nf(x.shots, 1)}</td><td>${nf(x.poss, 1)}</td><td>${pct(x.csPct)}</td><td>${pct(x.o25)}</td><td>${pct(x.btts)}</td></tr>`;
 function viewTeam(id) {
   const t = T(id); if (!t) return notFound(); const s = D.sim.teams[id], a = t.all, st = t.streaks;
   const srt = UI.sort[id] || { k: 'min', dir: -1 }, val = (p, k) => k === 'pm' ? p.onF - p.onA : k === 'n' || k === 'pos' ? p[k] : (p[k] ?? -1);
   const ps = [...t.players].sort((x, y) => { const a1 = val(x, srt.k), b1 = val(y, srt.k); return typeof a1 === 'string' ? srt.dir * a1.localeCompare(b1, 'tr') : srt.dir * (a1 - b1); });
   const rk = RK.filter(([k]) => a[k] != null).map(([k, l, f]) => { const r = t.ranks.all[k]; return `<div>${l}</div><div class="val">${fv(a[k], f)}</div><div class="bar" title="${r}. sıra"><i style="width:${(19 - r) / 18 * 100}%"></i></div><div class="rank">${r}.</div>`; }).join('');
-  const split = (lab, x) => `<tr><td class="l">${lab}</td><td>${x.mp}</td><td>${x.w ?? 0}-${x.d ?? 0}-${x.l ?? 0}</td><td>${x.gf ?? 0}:${x.ga ?? 0}</td><td>${nf(x.ppg)}</td><td>${nf(x.xgf)}</td><td>${nf(x.xga)}</td><td>${nf(x.shots, 1)}</td><td>${nf(x.poss, 1)}</td><td>${pct(x.csPct)}</td><td>${pct(x.o25)}</td><td>${pct(x.btts)}</td></tr>`;
+  const split = splitRow;
   const res = D.played.filter(m => m.h === id || m.a === id).reverse().map(m => { const home = m.h === id, f = home ? m.hg : m.ag, g = home ? m.ag : m.hg, r = f > g ? 'G' : f === g ? 'B' : 'M', pw = m.pre ? (home ? m.pre[0] : m.pre[2]) : null; return `<tr><td class="l mut">${fDay.format(new Date(m.d))}</td><td class="l">${home ? 'İç saha' : 'Dep.'}</td><td class="l"><a href="#mac-${m.id}">${esc(T(home ? m.a : m.h).name)}</a></td><td class="c num">${f} – ${g}</td><td class="c"><span class="res ${r}">${r}</span></td><td>${m.st ? nf(m.st[home ? 0 : 1][7], 1) + ' – ' + nf(m.st[home ? 1 : 0][7], 1) : ''}</td><td>${m.st ? m.st[home ? 0 : 1][0] + ' – ' + m.st[home ? 1 : 0][0] : ''}</td><td>${pw != null ? pct(pw) : ''}</td></tr>`; }).join('');
   const fix = D.fixtures.filter(f => f.h === id || f.a === id).slice(0, 10).map(f => { const o = calc(f), home = f.h === id; return `<tr><td class="l mut">${fDay.format(new Date(f.d))}</td><td class="l">${home ? 'İç saha' : 'Dep.'}</td><td class="l"><a href="#mac-${f.id}">${esc(T(home ? f.a : f.h).name)}</a></td><td>${pct(home ? o.p1 : o.p2)}</td><td>${pct(o.px)}</td><td>${pct(home ? o.p2 : o.p1)}</td><td>${nf(home ? o.lh : o.la)} – ${nf(home ? o.la : o.lh)}</td></tr>`; }).join('');
   const stk = [[st.win, 'maçtır kazanıyor', 2], [st.unbeaten, 'maçtır yenilmiyor', 3], [st.winless, 'maçtır kazanamıyor', 3], [st.scoring, 'maçtır gol atıyor', 4], [st.cs, 'maçtır gol yemiyor', 2], [st.conceding, 'maçtır gol yiyor', 4], [st.noGoal, 'maçtır gol atamıyor', 2]].filter(x => x[0] >= x[2]).map(x => `<span class="tag">${x[0]} ${x[1]}</span>`).join(' ');
@@ -455,7 +460,7 @@ function viewTeam(id) {
       <div class="stack" style="gap:18px">
         <section class="panel"><h2>Elo gelişimi</h2>${spark(t.eloHist)}<p class="sub">Sezon başı ${t.eloHist[0]} → şimdi ${t.elo}</p></section>
         <section class="panel"><h2>Gol dakikaları</h2>${bandsBlock(id, 'all')}<div class="key" style="margin-top:8px"><span><i style="background:var(--good)"></i>Attığı</span><span><i style="background:var(--bad);opacity:.75"></i>Yediği</span></div></section>
-        <section class="panel"><h2>Kadro ve takvim</h2><div class="tiles">${[[t.used, 'Kullanılan oyuncu'], [nf(t.changes, 1), 'Maç başı 11 değişikliği'], [nf(t.xiAge, 1), 'Son 11 yaş ortalaması'], [t.scorers, 'Farklı golcü'], [t.subGoals, 'Yedeklerden gelen gol'], [t.euro.n, 'Avrupa maçı'], [t.squadValue != null ? nf(t.squadValue, 1) : '–', 'Kadro değeri (milyon €)'], [t.att ? n0(t.att) : '–', 'İç saha seyirci ort.'], [t.sosPlayed ?? '–', 'Oynadığı rakiplerin Elo ort.'], [t.sosRem ?? '–', 'Kalan rakiplerin Elo ort.']].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div></section>
+        <section class="panel"><h2>Kadro ve takvim</h2><div class="tiles">${[[t.used, 'Kullanılan oyuncu'], [nf(t.changes, 1), 'Maç başı 11 değişikliği'], [nf(t.xiAge, 1), 'Son 11 yaş ortalaması'], [t.scorers, 'Farklı golcü'], [t.subGoals, 'Yedeklerden gelen gol'], [t.euro.n, 'Avrupa maçı'], [t.squadValue != null ? nf(t.squadValue, 1) : '–', 'Kadro değeri (milyon €)'], [t.attn ? n0(t.attn) : '–', 'İç saha seyirci ort.'], [t.sosPlayed ?? '–', 'Oynadığı rakiplerin Elo ort.'], [t.sosRem ?? '–', 'Kalan rakiplerin Elo ort.']].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div></section>
       </div>
     </div>
     <section class="panel"><h2>İç saha, deplasman ve rakip kalitesi</h2><div class="scroll"><table><thead><tr><th class="l">Kapsam</th><th>Maç</th><th>G-B-M</th><th>A:Y</th><th>Puan/maç</th><th>xG</th><th>xGA</th><th>Şut</th><th>Top %</th><th>Gol yemedi</th><th>2,5 üst</th><th>KG</th></tr></thead><tbody>${split('Sezon geneli', a)}${split('İç saha', t.home)}${split('Deplasman', t.away)}${split('Son 5 maç', t.l5)}</tbody></table></div>
@@ -605,6 +610,88 @@ function drawCard(cv, fmt, fx, o, ins, logos = {}) {
   tx('İstatistiksel model tahminidir, kesinlik taşımaz', W - P, fy - 4, Bf(400, fmt === 'h' ? 22 : 20), C.mut, 'right', W * 0.44);
 }
 
+// ───────── PDF rapor ─────────
+const loadScript = src => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('kütüphane yüklenemedi')); document.head.appendChild(el); });
+let pdfLibs = null, pdfUrl = null, pdfFile = null;
+const pdfReady = () => pdfLibs ??= Promise.all([loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'), loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')]).catch(e => { pdfLibs = null; throw e; });
+function pdfBlocks(fx, o, ins) {
+  const H = T(fx.h), A = T(fx.a), v = verdict(o), d = new Date(fx.d), sm = summary(fx, o), abs = o.abs, M = D.model, bt = M.backtest, B = [];
+  const panel = (title, body) => `<section class="panel"><h2>${title}</h2>${body}</section>`;
+  const teamHd = `<div class="row sub" style="justify-content:space-between;margin-bottom:6px"><span class="tm">${badge(fx.h, 'sm')}<b>${esc(H.name)}</b></span><span class="tm"><b>${esc(A.name)}</b>${badge(fx.a, 'sm')}</span></div>`;
+  const side = (t, id) => `<div class="t">${badge(id, 'lg')}<h1>${esc(t.name)}</h1><span class="sub">${t.pos}. sıra · ${t.all.pts} puan · ${t.all.w}G ${t.all.d}B ${t.all.l}M</span><span>${formPills(id)}</span></div>`;
+  // kapak ve özet
+  B.push(`<div><div class="eyebrow">${esc(D.season)} Süper Lig · ${wkLabel(fx.wk)} · ${fDayL.format(d)} ${fTime.format(d)}</div><h1 style="margin-top:4px;font-size:1.9rem">${esc(H.name)} – ${esc(A.name)}</h1></div>`);
+  B.push(`<section class="panel stack" style="gap:12px"><div class="hero">${side(H, fx.h)}<div class="c"><span class="eyebrow">Beklenen gol</span><span class="xg">${nf(o.lh)} – ${nf(o.la)}</span><span class="tag">${v.label}${v.side !== 'x' && v.gap >= 0.08 ? ': ' + esc((v.side === 'h' ? H : A).name) : ''}</span><span class="sub">En olası skor <b class="num" style="font-size:1.1rem">${o.scores[0][0]}-${o.scores[0][1]}</b></span></div>${side(A, fx.a)}</div>
+    <div>${plab(o).replace('plab"', 'plab" style="font-size:1.35rem"')}${pbar(o, 'tall')}<div style="margin-top:6px">${KEY}</div></div></section>`);
+  if (fx.info) B.push(`<div>${infoStrip(fx)}</div>`);
+  B.push(panel('Maç analizi', `<div class="prose" style="max-width:none"><p>${sm[0]}</p><p>${sm[1]}</p><ul>${ins.map(i => `<li>${i.t}</li>`).join('')}</ul></div>`));
+  // güç ve sezon görünümü
+  const pw = id => { const t = T(id), s = D.sim.teams[id]; return `<tr><td class="l"><span class="tm">${badge(id, 'sm')}${esc(t.name)}</span></td><td>${t.elo} <span class="mut">(${t.eloRank}.)</span></td><td>${nf(t.att)} <span class="mut">(${t.attRank}.)</span></td><td>${nf(t.def)} <span class="mut">(${t.defRank}.)</span></td><td>${nf(t.all.xpts, 1)}</td><td>${sgn(t.all.luck, 1)}</td><td>${nf(s.xp, 1)}</td><td>${pct(s.title, s.title < .1 ? 1 : 0)}</td><td>${pct(s.top4)}</td><td>${pct(s.rel, s.rel < .1 ? 1 : 0)}</td></tr>`; };
+  B.push(panel('Güç göstergeleri ve sezon projeksiyonu', `<table><thead><tr><th class="l">Takım</th><th>Elo</th><th>Hücum</th><th>Savunma</th><th>xP</th><th>Puan−xP</th><th>Bekl. puan</th><th>Şamp.</th><th>İlk 4</th><th>Son 3</th></tr></thead><tbody>${pw(fx.h)}${pw(fx.a)}</tbody></table><p class="sub" style="margin-top:6px">Parantez içi lig sırasıdır. Hücum gücünde 1,00 lig ortalamasıdır (yüksek iyi); savunma katsayısı rakibe bırakılan gol çarpanıdır (düşük iyi). Bekl. puan sezon sonu beklenen puandır; projeksiyon, kalan maçların ${n0(D.sim.n)} kez oynatılmasına dayanır.</p>`));
+  // skorlar ve maç içi beklentiler
+  const mk = [['2,5 gol üstü', o.o25], ['1,5 gol üstü', o.o15], ['3,5 gol üstü', o.o35], ['Karşılıklı gol', o.btts], [`${H.name} gol yemez`, o.csH], [`${A.name} gol yemez`, o.csA], [`${H.name} veya beraberlik`, o.p1 + o.px], [`${A.name} veya beraberlik`, o.p2 + o.px]];
+  B.push(`<div class="grid2">${panel('Skor olasılıkları', `<p class="sub" style="margin-bottom:6px">Satır: ${esc(H.name)} golü · sütun: ${esc(A.name)} golü · hücreler yüzde</p>${heat(o, true)}<div class="row" style="margin-top:8px">${o.scores.slice(0, 6).map(x => `<span class="tag"><b class="num">${x[0]}-${x[1]}</b> ${pct(x[2], 1)}</span>`).join('')}</div>`)}
+    ${panel('Maç içi beklentiler', `<table><tbody>${mk.map(([l, p]) => `<tr><td class="l">${esc(l)}</td><td>${pct(p)}<span class="cellbar"><i style="width:${p * 100}%"></i></span></td></tr>`).join('')}<tr><td class="l">İlk yarı (ev · berabere · dep)</td><td>${pct(o.ht[0])} · ${pct(o.ht[1])} · ${pct(o.ht[2])}</td></tr>
+      <tr><td class="l">Beklenen şut</td><td>${nf(fx.ex.sh[0], 1)} – ${nf(fx.ex.sh[1], 1)}</td></tr><tr><td class="l">Beklenen korner</td><td>${nf(fx.ex.co[0], 1)} – ${nf(fx.ex.co[1], 1)}</td></tr><tr><td class="l">Beklenen sarı kart</td><td>${nf(fx.ex.yc[0], 1)} – ${nf(fx.ex.yc[1], 1)}</td></tr><tr><td class="l">Topla oynama</td><td>%${nf(fx.ex.poss, 0)} – %${nf(100 - fx.ex.poss, 0)}</td></tr></tbody></table>`)}</div>`);
+  B.push(panel('Tahmin nasıl oluştu?', `<p class="sub" style="margin-bottom:8px">Lig ortalamasından başlanır; her satır bir faktörün eklenmesinden sonraki beklenen golü ve farkı kimin lehine değiştirdiğini gösterir (mavi ev sahibi, turuncu deplasman).</p>${waterfall(fx, o)}`));
+  // eksikler
+  const outTxt = tid => { const t = T(tid), out = outOf(fx, tid) || [], by = Object.fromEntries(out.filter(x => x.p).map(x => [x.p, x]));
+    const miss = t.players.filter(p => abs.has(p.id)).map(p => `${esc(p.n)} (${by[p.id] ? (by[p.id].t === 's' ? 'cezalı' : 'sakat · ' + trRet(by[p.id].ret)) : 'eksik sayıldı'})`);
+    const dbt = out.filter(isDoubt).map(x => `${esc(x.n)} (${trRet(x.ret)})`), card = t.players.filter(p => p.flags.includes('sari-sinir') && p.e >= 0.3).map(p => esc(p.n));
+    return `<div class="stack" style="gap:5px"><div class="tm">${badge(tid, 'sm')}<b>${esc(t.name)}</b></div><p><b>Hesaba katılan eksikler:</b> ${miss.join(', ') || 'yok'}</p><p><b>Durumu belirsiz:</b> ${dbt.join(', ') || 'yok'}</p><p><b>Kart sınırında:</b> ${card.join(', ') || 'yok'}</p></div>`; };
+  B.push(panel('Eksik ve cezalı oyuncular', `<div class="grid2">${outTxt(fx.h)}${outTxt(fx.a)}</div><p class="sub" style="margin-top:8px">Eksikler hesaba katılmadan beklenen gol ${nf(o.base[0])} – ${nf(o.base[1])}; eksiklerle ${nf(o.lh)} – ${nf(o.la)}.</p>`));
+  // karşılaştırma: iki sütunlu iki blok
+  const G = Object.fromEntries(cmpGroups(fx, 'all')), col = names => `<div>${names.map(n => G[n] || '').join('')}</div>`;
+  B.push(panel('Takım karşılaştırması · sezon geneli', `${teamHd}<div class="grid2" style="align-items:start">${col(['Genel güç', 'Oyun kontrolü'])}${col(['Hücum'])}</div>`));
+  B.push(panel('Takım karşılaştırması · devam', `${teamHd}<div class="grid2" style="align-items:start">${col(['Savunma', 'Kadro'])}${col(['Maç akışı', 'Disiplin', 'Maç profili'])}</div><p class="sub" style="margin-top:8px">Değerin yanındaki küçük sayı, o metrikte 18 takım arasındaki sırayı gösterir (1 = en iyi).</p>`));
+  B.push(panel('İç saha, deplasman ve son 5 maç', `<table><thead><tr><th class="l">Takım · kapsam</th><th>Maç</th><th>G-B-M</th><th>A:Y</th><th>Puan/maç</th><th>xG</th><th>xGA</th><th>Şut</th><th>Top %</th><th>Gol yemedi</th><th>2,5 üst</th><th>KG</th></tr></thead><tbody>${splitRow(`${esc(H.name)} · sezon`, H.all)}${splitRow(`${esc(H.name)} · iç saha`, H.home)}${splitRow(`${esc(H.name)} · son 5`, H.l5)}${splitRow(`${esc(A.name)} · sezon`, A.all)}${splitRow(`${esc(A.name)} · deplasman`, A.away)}${splitRow(`${esc(A.name)} · son 5`, A.l5)}</tbody></table>`));
+  const restTxt = r => r.prev ? `${nf(r.prev.days, 0)} gün önce ${esc(r.prev.comp)}${r.prev.away ? ' (deplasman)' : ''}` : '–';
+  const last = (t, id, r) => panel(`${esc(t.name)} · son maçlar`, `${formBlock(id)}<p class="sub" style="margin:8px 0 2px">Elo gelişimi (sezon başı ${t.eloHist[0]} → ${t.elo})</p>${spark(t.eloHist, '#2A6FDB')}<p class="sub">Son maç: ${restTxt(r)}</p>`);
+  B.push(`<div class="grid2">${last(H, fx.h, fx.rest[0])}${last(A, fx.a, fx.rest[1])}</div>`);
+  B.push(`<div class="grid2">${panel(`Gol dakikaları · ${esc(H.name)} <span class="mut" style="font-weight:500">iç saha</span>`, bandsBlock(fx.h, 'home'))}${panel(`Gol dakikaları · ${esc(A.name)} <span class="mut" style="font-weight:500">deplasman</span>`, bandsBlock(fx.a, 'away'))}</div>`);
+  const xi = (t, id, lam) => panel(`${esc(t.name)} · muhtemel 11`, `${xiBlock(id, abs)}<h3 style="margin:12px 0 6px">Gol beklentisi en yüksek oyuncular</h3>${scorers(id, lam, abs, true)}`);
+  B.push(`<div class="grid2">${xi(H, fx.h, o.lh)}${xi(A, fx.a, o.la)}</div>`);
+  B.push(panel('Aralarındaki maçlar', h2hBlock(fx)));
+  B.push(panel('Bu rapor nasıl hazırlandı?', `<div class="prose" style="max-width:none"><p>Her maç için iki takımın beklenen golü hesaplanır; olası her skorun olasılığı bu iki sayıdan çıkar. Takım güçleri, ${M.counts.seasons} sezondan ${n0(M.counts.matchesAll)} maçla kurulan zaman ağırlıklı Poisson modelinden gelir; hedef değer gol ile xG'nin karışımıdır. Üstüne son 5 maç formu, dinlenme süresi ve eksik oyuncuların etkisi eklenir.</p>
+    <p>Geriye dönük testte ${bt.n} maçın her biri yalnızca kendi tarihinden önceki veriyle tahmin edildi: modelin favorisi maçların ${pct(bt.acc, 1)}'inde tuttu (her maçta ev sahibini seçmek ${pct(bt.baseAcc, 1)} tutuyor). Veri kaynakları: ESPN${M.fotmob ? ' ve FotMob' : ''}. Veri güncelliği: ${fStamp.format(new Date(D.dataAt))}.</p>
+    <p>Yüzdeler kesinlik değil olasılıktır; futbolda tek maçın sonucu büyük ölçüde şansa bağlıdır. Bu rapor eğlence ve içerik üretimi amaçlıdır, bahis tavsiyesi değildir.</p></div>`));
+  return B;
+}
+async function makePdf(btn) {
+  if (!CUR) return; const msg = document.getElementById('copy-msg'), say = t => { if (msg) msg.textContent = t; };
+  btn.disabled = true; say('PDF hazırlanıyor…'); let stage = null;
+  try {
+    await pdfReady(); try { await document.fonts.ready; } catch { /* yedek yazı tipi */ }
+    const { fx, o, ins } = CUR, H = T(fx.h), A = T(fx.a);
+    stage = document.createElement('div'); stage.className = 'pdfstage'; document.body.appendChild(stage);
+    const head = `<div class="phead"><span class="pmark"></span><b class="pbrand">${esc(brandName().toLocaleUpperCase('tr'))}</b><span class="ptitle">Maç Önü Analiz Raporu</span><span class="pmatch">${esc(H.name)} – ${esc(A.name)} · ${wkLabel(fx.wk)}</span></div>`;
+    const foot = (i, n) => `<div class="pfoot"><span>İstatistiksel model çıktısıdır; kesinlik taşımaz, bahis tavsiyesi değildir.${handleName() ? ' · ' + esc(handleName()) : ''}</span><span>${fStamp.format(new Date())} · Sayfa ${i} / ${n}</span></div>`;
+    // 1) ölçüm: bütün bloklar tek sayfa kalıbında dizilir, yükseklikleri okunur
+    stage.innerHTML = `<div class="ppage">${head}<div class="pbody">${pdfBlocks(fx, o, ins).join('')}</div>${foot(1, 1)}</div>`;
+    await Promise.all([...stage.querySelectorAll('img')].map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r; })));
+    const body = stage.querySelector('.pbody'), avail = body.clientHeight, gap = 12, blocks = [...body.children];
+    for (const b of blocks) { const h = b.offsetHeight; if (h > avail) { const k = avail / h; b.style.transformOrigin = 'top left'; b.style.transform = `scale(${k})`; b.style.width = `${100 / k}%`; b.style.marginBottom = `${-(h - avail)}px`; b.dataset.h = avail; } else b.dataset.h = h; }
+    // 2) sayfalara dağıt
+    const pages = [[]]; let used = 0;
+    for (const b of blocks) { const h = +b.dataset.h; if (used && used + gap + h > avail) { pages.push([]); used = 0; } pages[pages.length - 1].push(b); used += (used ? gap : 0) + h; }
+    stage.innerHTML = '';
+    const els = pages.map((bl, i) => { const pg = document.createElement('div'); pg.className = 'ppage'; pg.innerHTML = `${head}<div class="pbody"></div>${foot(i + 1, pages.length)}`; const pb = pg.querySelector('.pbody'); bl.forEach(b => pb.appendChild(b)); stage.appendChild(pg); return pg; });
+    // 3) her sayfayı görüntüye çevirip PDF'e ekle
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+    for (let i = 0; i < els.length; i++) {
+      say(`PDF hazırlanıyor… sayfa ${i + 1} / ${els.length}`);
+      const cv = await window.html2canvas(els[i], { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: 1200, ignoreElements: el => el.id === 'app' || el.classList?.contains('top') || el.classList?.contains('foot') });
+      if (i) pdf.addPage(); pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+    const blob = pdf.output('blob'), name = vizFile().replace(/-(9x16|16x9|1x1)\.png$/, '-analiz.pdf');
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl); pdfUrl = URL.createObjectURL(blob); pdfFile = new File([blob], name, { type: 'application/pdf' });
+    const a = document.createElement('a'); a.href = pdfUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    say(`PDF indirildi: ${els.length} sayfa.`);
+    const sh = document.querySelector('[data-pdf-share]'); try { if (sh && navigator.canShare && navigator.canShare({ files: [pdfFile] })) sh.hidden = false; } catch { /* paylaşım desteklenmiyor */ }
+  } catch (e) { say('PDF oluşturulamadı. İnternet bağlantınızı kontrol edip yeniden deneyin.'); console.error(e); }
+  finally { stage?.remove(); btn.disabled = false; }
+}
+
 // ───────── yönlendirme ve olaylar ─────────
 function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'maclar'; let nav = 'maclar';
@@ -626,6 +713,8 @@ app.addEventListener('click', e => {
   if (cp) { const ta = document.getElementById(cp.dataset.copy), msg = document.getElementById('copy-msg'); const ok = () => { msg.textContent = 'Kopyalandı'; }, fb = () => { ta.focus(); ta.select(); msg.textContent = 'Metin seçildi; Ctrl/⌘+C ile kopyalayın'; };
     try { navigator.clipboard.writeText(ta.value).then(ok, fb); } catch { fb(); } return; }
   if (e.target.closest('[data-reset-abs]')) { const id = location.hash.slice(5); delete UI.absent[id]; return rerender(); }
+  const pb = e.target.closest('[data-pdf]'); if (pb) return void makePdf(pb);
+  if (e.target.closest('[data-pdf-share]')) { if (pdfFile) navigator.share({ files: [pdfFile] }).catch(() => { /* kullanıcı vazgeçti */ }); return; }
   if (e.target.closest('[data-viz-open]')) { UI.viz.open = !UI.viz.open; rerender(); if (UI.viz.open) document.getElementById('viz')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
   const vf = e.target.closest('[data-viz-fmt]'); if (vf) { UI.viz.fmt = vf.dataset.vizFmt; document.querySelectorAll('[data-viz-fmt]').forEach(b => b.setAttribute('aria-pressed', b === vf)); return drawViz(); }
   if (e.target.closest('[data-viz-dl]')) { if (!vizUrl) return; const a = document.createElement('a'); a.href = vizUrl; a.download = vizFile(); document.body.appendChild(a); a.click(); a.remove(); document.getElementById('viz-msg').textContent = 'Görsel indirildi. İndirme başlamadıysa görsele basılı tutup kaydedin.'; return; }

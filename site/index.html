@@ -204,6 +204,32 @@ textarea.share { width: 100%; min-height: 330px; font: 400 13.5px/1.5 var(--f-bo
 .vizprev { display: flex; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
 .vizprev img { display: block; max-width: 100%; max-height: 76vh; width: auto; height: auto; border-radius: 6px; }
 .fld { display: flex; flex-direction: column; gap: 6px; }
+/* PDF rapor sayfaları: A4 (794×1123 px), açık tema sabit; ekran genişliğinden bağımsız dizilim */
+.pdfstage { position: absolute; left: -12000px; top: 0; width: 794px; }
+.ppage { --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F4F6F5; --line: #DCE2DF; --line-2: #C5CEC9; --ink: #14201C; --ink-2: #4B5A54; --ink-3: #74827C; --brand: #C8102E; --home: #2A6FDB; --away: #E8590C; --draw: #9AA6A0; --good: #0B7A3B; --warn: #A86200; --bad: #B3261E; --seq: #2A6FDB;
+  color-scheme: light; width: 794px; height: 1123px; background: #FFFFFF; color: var(--ink); padding: 28px 40px 22px; display: flex; flex-direction: column; overflow: hidden; font-size: 12.5px; line-height: 1.45; }
+.ppage .phead { flex: none; display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid var(--ink); }
+.ppage .pmark { width: 9px; height: 20px; background: var(--brand); transform: skewX(-12deg); border-radius: 2px; }
+.ppage .pbrand { font: 700 20px/1 var(--f-display); letter-spacing: .02em; }
+.ppage .ptitle { font: 600 11px/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin-left: 6px; }
+.ppage .pmatch { margin-left: auto; font: 600 15px/1 var(--f-display); }
+.ppage .pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-block: 14px; overflow: hidden; }
+.ppage .pbody > * { flex: none; }
+.ppage .pfoot { flex: none; display: flex; justify-content: space-between; gap: 12px; font-size: 10px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 8px; }
+.ppage .panel { padding: 12px 14px; border-radius: 8px; }
+.ppage .panel > h2 { font-size: 1.12rem; margin-bottom: 8px; }
+.ppage h1 { font-size: 1.5rem; } .ppage h3 { font-size: .98rem; }
+.ppage .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px; }
+.ppage .hero .t h1 { font-size: 1.45rem; } .ppage .hero .xg { font-size: 2.2rem; } .ppage .crest.lg { width: 60px; height: 60px; } .ppage .bdg.lg { width: 56px; height: 56px; font-size: 20px; }
+.ppage table { font-size: 11.5px; } .ppage th, .ppage td { padding: 4px 6px; } .ppage th { font-size: 9.5px; }
+.ppage .sub { font-size: 11.5px; } .ppage .prose { gap: 7px; } .ppage .prose li { margin-bottom: 2px; }
+.ppage .cmp { max-width: none; gap: 1px 8px; grid-template-columns: 58px minmax(0, 1fr) 58px; } .ppage .cmp .lab { margin-top: 4px; font-size: 10.5px; } .ppage .cmp .v { font-size: .95rem; }
+.ppage .cmpgrp { margin-top: 10px; padding-top: 8px; font-size: 10.5px; }
+.ppage .tiles.info { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; } .ppage .sc .cellbar { display: none; } .ppage .sc th, .ppage .sc td { padding: 4px 5px; } .ppage .sc td.l { white-space: normal; } .ppage .tiles.info .v { font-size: .98rem; } .ppage .tile { padding: 8px 10px; } .ppage .tile .l { font-size: 10.5px; } .ppage .tile .v { font-size: 1.25rem; }
+.ppage .hm div { height: 26px; } .ppage .wf { font-size: 12px; min-width: 0 !important; gap: 4px 10px; } .ppage .bands .bars { height: 56px; }
+.ppage .chip { padding: 3px 7px; font-size: 11.5px; } .ppage .xi { gap: 5px; } .ppage .xi .ln b { width: 62px; font-size: 9.5px; }
+.ppage .tag { font-size: 10.5px; } .ppage .res { width: 19px; height: 19px; font-size: 11px; } .ppage .spark { max-height: 54px; }
+.ppage .scroll { overflow: visible; } .ppage a { color: inherit; }
 .fld input { font: 500 15px/1.2 var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; width: 100%; }
 @media (max-width: 760px) { .vizwrap { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { .pbar i, .duo i { transition: flex-grow .25s ease; } }

@@ -567,7 +567,7 @@ for (const tid of TEAM_IDS) {
     scorers: Object.values(P_).filter(p => p.g > 0).length,
     coach: FP?.coach || null, cap: FP?.cap || null, fmVenue: FP?.venue || null, squadValue: FP ? r1(sum(FP.squad.map(q => q.mv || 0)) / 1e6) : null,
     xiValue: (() => { const d = ms[ms.length - 1]?.fm, lu = d?.lineup?.[d.h === E2F_TEAM[tid] ? 0 : 1]; return lu?.xiValue ? r1(lu.xiValue / 1e6) : null; })(),
-    att: (() => { const a = ms.filter(m => m.h === tid && m.att).map(m => m.att); return a.length ? Math.round(mean(a)) : null; })(),
+    attn: (() => { const a = ms.filter(m => m.h === tid && m.att).map(m => m.att); return a.length ? Math.round(mean(a)) : null; })(),
     rating: (() => { const a = ms.map(m => m.fm?.lineup?.[m.fm.h === E2F_TEAM[tid] ? 0 : 1]?.rating).filter(Boolean); return a.length ? r2(mean(a)) : null; })(),
     injured: FP ? FP.squad.filter(q => q.inj).map(q => ({ n: q.name, ret: q.inj, mv: q.mv ? r1(q.mv / 1e6) : null })) : [],
   };
