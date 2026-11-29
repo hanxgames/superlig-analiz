@@ -3,7 +3,8 @@
 'use strict';
 let D = null;
 const app = document.getElementById('app');
-const UI = { split: 'all', absent: {}, sort: {} };
+const UI = { split: 'all', absent: {}, sort: {}, viz: { open: false, fmt: 'v' }, brand: null, handle: null };
+let CUR = null; // açık maçın hesapları (paylaşım görseli için)
 
 // ───────── yardımcılar ─────────
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -331,6 +332,7 @@ function infoStrip(fx) {
 function viewMatch(id) {
   const fx = D.fixtures.find(f => f.id === id); if (!fx) { const pm = D.played.find(m => m.id === id); return pm ? viewPlayed(pm) : notFound(); }
   const H = T(fx.h), A = T(fx.a), o = calc(fx), v = verdict(o), d = new Date(fx.d), ins = insights(fx, o), sm = summary(fx, o), abs = o.abs;
+  CUR = { fx, o, ins };
   const mk = [['2,5 gol üstü', o.o25], ['1,5 gol üstü', o.o15], ['3,5 gol üstü', o.o35], ['Karşılıklı gol', o.btts], [`${H.name} gol yemez`, o.csH], [`${A.name} gol yemez`, o.csA], [`${H.name} veya beraberlik`, o.p1 + o.px], [`${A.name} veya beraberlik`, o.p2 + o.px]];
   const restTxt = r => r.prev ? `${nf(r.prev.days, 0)} gün önce ${esc(r.prev.comp)}${r.prev.away ? ' (deplasman)' : ''}` : '–';
   app.innerHTML = `
@@ -349,8 +351,9 @@ function viewMatch(id) {
       <section class="panel"><h2>Maç analizi</h2><div class="prose"><p>${sm[0]}</p><p>${sm[1]}</p><ul>${ins.slice(0, 7).map(i => `<li>${i.t}</li>`).join('')}</ul></div></section>
       <section class="panel stack"><h2>Paylaşım metni</h2><p class="sub">Analizin kısa hâli; kopyalayıp gönderinize yapıştırabilir, dilediğiniz gibi düzenleyebilirsiniz.</p>
         <textarea class="share" id="share-${fx.id}" readonly aria-label="Paylaşım metni">${esc(shareText(fx, o, ins))}</textarea>
-        <div class="row"><button class="btn" type="button" data-copy="share-${fx.id}">Metni kopyala</button><span class="sub" id="copy-msg" role="status"></span></div></section>
+        <div class="row"><button class="btn" type="button" data-copy="share-${fx.id}">Metni kopyala</button><button class="btn ghost" type="button" data-viz-open aria-expanded="${UI.viz.open}">${UI.viz.open ? 'Görseli gizle' : 'Görsel oluştur'}</button><span class="sub" id="copy-msg" role="status"></span></div></section>
     </div>
+    ${UI.viz.open ? vizPanel() : ''}
 
     <div class="grid2">
       <section class="panel"><h2>Skor olasılıkları</h2><p class="sub" style="margin-bottom:10px">Satır: ${esc(H.name)} golü · sütun: ${esc(A.name)} golü · hücreler yüzde</p>${heat(o)}
@@ -391,6 +394,7 @@ function viewMatch(id) {
     </div>
 
     <section class="panel"><h2>Aralarındaki maçlar</h2>${h2hBlock(fx)}</section>`;
+  if (UI.viz.open) drawViz();
 }
 function viewPlayed(m) {
   const H = T(m.h), A = T(m.a), d = new Date(m.d), L = ['Şut', 'İsabetli şut', 'Topla oynama %', 'Korner', 'Faul', 'Sarı kart', 'Kırmızı kart', 'xG', 'Pas', 'İsabetli pas', 'Ofsayt', 'Kurtarış', 'Net gol pozisyonu', 'Rakip ceza sahasında topla buluşma', 'xGOT'];
@@ -502,6 +506,99 @@ fark = ${nf(1 - P.wElo, 2)}·fark_Poisson + ${nf(P.wElo, 2)}·fark_Elo</div></se
 }
 function notFound() { app.innerHTML = `<section class="panel stack"><h1>Sayfa bulunamadı</h1><p class="sub">Aradığınız maç ya da takım bu sezonun verisinde yok.</p><div><a class="btn" href="#maclar">Maçlara dön</a></div></section>`; }
 
+// ───────── paylaşım görseli ─────────
+const VIZ = { v: [1080, 1920, 'Dikey 9:16'], h: [1920, 1080, 'Yatay 16:9'], s: [1080, 1080, 'Kare 1:1'] };
+const BRAND_DEFAULT = 'HanX Analiz';
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* depolama kapalı */ } } };
+const plain = t => { const e = document.createElement('textarea'); e.innerHTML = t; return e.value; };
+const brandName = () => ((UI.brand ??= store.get('sl-brand')) ?? BRAND_DEFAULT).trim() || BRAND_DEFAULT;
+const handleName = () => ((UI.handle ??= store.get('sl-handle')) ?? '').trim();
+function vizPanel() {
+  const seg = Object.entries(VIZ).map(([k, v]) => `<button type="button" data-viz-fmt="${k}" aria-pressed="${UI.viz.fmt === k}">${v[2]}</button>`).join('');
+  return `<section class="panel stack" id="viz"><h2>Paylaşım görseli</h2>
+    <div class="vizwrap">
+      <div class="stack" style="gap:14px">
+        <div class="stack" style="gap:6px"><span class="eyebrow">Biçim</span><div class="seg" role="group" aria-label="Görsel biçimi">${seg}</div></div>
+        <label class="fld"><span class="eyebrow">Görseldeki isim</span><input type="text" id="viz-brand" maxlength="28" value="${esc(brandName())}" autocomplete="off"></label>
+        <label class="fld"><span class="eyebrow">Hesap adı (isteğe bağlı)</span><input type="text" id="viz-handle" maxlength="32" value="${esc(handleName())}" placeholder="@hesabiniz" autocomplete="off"></label>
+        <div class="row"><button class="btn" type="button" data-viz-dl>Görseli indir</button><button class="btn ghost" type="button" data-viz-share hidden>Paylaş</button></div>
+        <p class="sub" id="viz-msg" role="status">Görsel, yukarıdaki güncel tahmine göre çizilir; eksik oyuncu işaretlerseniz yenilenir. Telefonda görsele basılı tutarak da kaydedebilirsiniz.</p>
+      </div>
+      <div class="vizprev"><img id="viz-img" alt="Paylaşım görseli önizlemesi"><canvas id="viz-canvas" hidden></canvas></div>
+    </div></section>`;
+}
+let vizUrl = null, vizBlob = null, vizSeq = 0;
+async function drawViz() {
+  const cv = document.getElementById('viz-canvas'), img = document.getElementById('viz-img'); if (!cv || !CUR) return; const seq = ++vizSeq;
+  const sample = 'ŞİĞÜÖÇşığüöç0123456789%–';
+  try { await Promise.all(['700 60px "Barlow Condensed"', '600 60px "Barlow Condensed"', '400 30px "IBM Plex Sans"', '500 30px "IBM Plex Sans"', '600 30px "IBM Plex Sans"'].map(f => document.fonts.load(f, sample))); } catch { /* yedek yazı tipiyle çizilir */ }
+  if (seq !== vizSeq) return;
+  drawCard(cv, UI.viz.fmt, CUR.fx, CUR.o, CUR.ins);
+  cv.toBlob(b => { if (!b || seq !== vizSeq) return; if (vizUrl) URL.revokeObjectURL(vizUrl); vizBlob = b; vizUrl = URL.createObjectURL(b); img.src = vizUrl; img.style.aspectRatio = `${cv.width} / ${cv.height}`;
+    const sh = document.querySelector('[data-viz-share]'); try { if (sh && navigator.canShare && navigator.canShare({ files: [new File([b], 'analiz.png', { type: 'image/png' })] })) sh.hidden = false; } catch { /* paylaşım desteklenmiyor */ } }, 'image/png');
+}
+const vizFile = () => { const { fx } = CUR, slug = x => T(x).name.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return `${slug(fx.h)}-${slug(fx.a)}-${({ v: '9x16', h: '16x9', s: '1x1' })[UI.viz.fmt]}.png`; };
+function drawCard(cv, fmt, fx, o, ins) {
+  const [W, H] = VIZ[fmt]; cv.width = W; cv.height = H; const c = cv.getContext('2d');
+  const Hm = T(fx.h), Am = T(fx.a), brand = brandName().toLocaleUpperCase('tr'), handle = handleName(), d = new Date(fx.d);
+  const C = { bg0: '#0B1210', bg1: '#182820', ink: '#F3F6F4', mut: '#9DB0A7', line: 'rgba(255,255,255,.13)', red: '#E5283F', home: '#3D94F0', away: '#F2742B', draw: '#7F8E87', tile: 'rgba(255,255,255,.065)', G: '#2FA866', B: '#7F8E87', M: '#D9534F' };
+  const Df = (w, s) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`, Bf = (w, s) => `${w} ${s}px "IBM Plex Sans", system-ui, sans-serif`;
+  const tx = (s, x, y, font, color, align = 'left', maxW = 0) => { c.font = font; if (maxW) { let size = +/(\d+)px/.exec(font)[1]; while (c.measureText(s).width > maxW && size > 14) { size -= 2; c.font = font.replace(/\d+px/, size + 'px'); } } c.fillStyle = color; c.textAlign = align; c.textBaseline = 'alphabetic'; c.fillText(s, x, y); return c.measureText(s).width; };
+  const rr = (x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
+  const wrap = (s, font, maxW) => { c.font = font; const lines = []; let cur = ''; for (const w of s.split(/\s+/)) { const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; } if (cur) lines.push(cur); return lines; };
+  // zemin: koyu çim tonu, saha çizgileri ve çapraz isim filigranı
+  const g = c.createLinearGradient(0, 0, W * 0.4, H); g.addColorStop(0, C.bg1); g.addColorStop(1, C.bg0); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.save(); c.strokeStyle = 'rgba(255,255,255,.045)'; c.lineWidth = 4; const pr = Math.min(W, H) * 0.3;
+  c.beginPath(); c.arc(W / 2, H / 2, pr, 0, Math.PI * 2); c.stroke(); c.beginPath(); if (H > W) { c.moveTo(0, H / 2); c.lineTo(W, H / 2); } else { c.moveTo(W / 2, 0); c.lineTo(W / 2, H); } c.stroke(); c.restore();
+  c.save(); c.translate(W / 2, H / 2); c.rotate(-Math.PI / 7); c.font = Df(700, 84); c.fillStyle = 'rgba(255,255,255,.028)'; c.textAlign = 'center';
+  const step = c.measureText(brand).width + 150, span = Math.hypot(W, H); for (let y = -span / 2, r = 0; y < span / 2; y += 210, r++) for (let x = -span / 2 - (r % 2) * step / 2; x < span / 2 + step; x += step) c.fillText(brand, x, y); c.restore();
+
+  const L = fmt === 'v' ? { P: 72, hd: 140, date: 250, venue: 292, cy: 460, R: 104, tx1: 0.21, tx2: 0.79, colX: 72, colW: 936, name: 640, nameS: 62, sub: 688, pills: 716, pl: 800, pct: 912, pctS: 112, lab: 956, bar: 984, tilesX: 72, tilesY: 1074, tilesW: 936, tileH: 138, cols: 2, bulX: 72, bulW: 936, bulY: 1440, bulLines: 6, bulS: 31, ft: 1800 }
+    : fmt === 'h' ? { P: 64, hd: 112, date: 0, venue: 0, cy: 330, R: 92, tx1: 0.22, tx2: 0.78, colX: 64, colW: 864, name: 486, nameS: 54, sub: 528, pills: 552, pl: 672, pct: 786, pctS: 104, lab: 828, bar: 854, tilesX: 992, tilesY: 196, tilesW: 864, tileH: 132, cols: 2, bulX: 992, bulW: 864, bulY: 560, bulLines: 7, bulS: 30, ft: 968 }
+      : { P: 60, hd: 108, date: 196, venue: 0, cy: 326, R: 82, tx1: 0.22, tx2: 0.78, colX: 60, colW: 960, name: 468, nameS: 50, sub: 506, pills: 0, pl: 0, pct: 640, pctS: 96, lab: 680, bar: 704, tilesX: 60, tilesY: 780, tilesW: 960, tileH: 124, cols: 4, bulX: 0, bulW: 0, bulY: 0, bulLines: 0, bulS: 0, ft: 950 };
+  const P = L.P, mark = (x, y, h) => { c.fillStyle = C.red; c.beginPath(); c.moveTo(x + h * 0.22, y - h); c.lineTo(x + h * 0.6, y - h); c.lineTo(x + h * 0.38, y); c.lineTo(x, y); c.closePath(); c.fill(); return h * 0.6 + h * 0.22; };
+  // üst bant
+  const mw = mark(P, L.hd, 58); tx(brand, P + mw + 4, L.hd, Df(700, 64), C.ink, 'left', W * 0.5);
+  const when = `${new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long', weekday: 'long' }).format(d)} · ${fTime.format(d)}`;
+  tx('MAÇ ÖNÜ ANALİZİ', W - P, L.hd - 34, Bf(600, 22), C.mut, 'right'); tx(fmt === 'h' ? `${wkLabel(fx.wk)} · ${when}` : wkLabel(fx.wk), W - P, L.hd, Df(600, 36), C.ink, 'right');
+  c.fillStyle = C.line; c.fillRect(P, L.hd + 34, W - 2 * P, 2);
+  if (L.date) tx(fmt === 's' && fx.info?.st ? `${when} · ${fx.info.st.name}` : when, W / 2, L.date, Bf(500, 30), C.ink, 'center', W - 2 * P);
+  if (L.venue && fx.info?.st) tx(`${fx.info.st.name}${fx.info.st.city ? ' · ' + fx.info.st.city : ''}`, W / 2, L.venue, Bf(400, 24), C.mut, 'center', W - 2 * P);
+  // takımlar
+  const team = (t, cx, form) => {
+    c.beginPath(); c.arc(cx, L.cy, L.R + 5, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.16)'; c.fill();
+    c.beginPath(); c.arc(cx, L.cy, L.R, 0, Math.PI * 2); c.fillStyle = t.c1; c.fill(); c.lineWidth = L.R * 0.11; c.strokeStyle = t.c2; c.beginPath(); c.arc(cx, L.cy, L.R * 0.9, 0, Math.PI * 2); c.stroke();
+    tx(t.code, cx, L.cy + L.R * 0.25, Df(700, Math.round(L.R * 0.72)), lum(t.c1) > 0.62 ? '#14201C' : '#FFFFFF', 'center', L.R * 1.45);
+    tx(t.name, cx, L.name, Df(700, L.nameS), C.ink, 'center', L.colW * 0.46); tx(`${t.pos}. sıra · ${t.all.pts} puan`, cx, L.sub, Bf(500, 24), C.mut, 'center');
+    if (L.pills && form.length) { const s = 38, gp = 8, x0 = cx - (form.length * (s + gp) - gp) / 2; form.forEach((f, i) => { rr(x0 + i * (s + gp), L.pills, s, s, 8); c.fillStyle = C[f.r]; c.fill(); tx(f.r, x0 + i * (s + gp) + s / 2, L.pills + s * 0.72, Df(700, 26), '#FFFFFF', 'center'); }); }
+  };
+  const x1 = L.colX + L.colW * L.tx1, x2 = L.colX + L.colW * L.tx2, xm = L.colX + L.colW / 2;
+  team(Hm, x1, formOf(fx.h)); team(Am, x2, formOf(fx.a));
+  tx('BEKLENEN GOL', xm, L.cy - L.R * 0.42, Bf(600, 20), C.mut, 'center'); tx(`${nf(o.lh)} – ${nf(o.la)}`, xm, L.cy + L.R * 0.36, Df(700, Math.round(L.R * 0.78)), C.ink, 'center', (x2 - x1) - 2 * L.R - 36);
+  // olasılıklar
+  if (L.pl) tx('KAZANMA OLASILIĞI', L.colX, L.pl, Bf(600, 22), C.mut);
+  const xr = L.colX + L.colW; tx(pct(o.p1), L.colX, L.pct, Df(700, L.pctS), C.ink); tx(pct(o.px), xm, L.pct, Df(700, L.pctS * 0.8), C.mut, 'center'); tx(pct(o.p2), xr, L.pct, Df(700, L.pctS), C.ink, 'right');
+  const dot = (x, col, align) => { c.fillStyle = col; rr(align === 'right' ? x - 18 : x, L.lab - 18, 18, 18, 5); c.fill(); };
+  dot(L.colX, C.home); tx(Hm.name, L.colX + 28, L.lab, Bf(500, 24), C.mut, 'left', L.colW * 0.34); tx('Beraberlik', xm, L.lab, Bf(500, 24), C.mut, 'center'); dot(xr, C.away, 'right'); tx(Am.name, xr - 28, L.lab, Bf(500, 24), C.mut, 'right', L.colW * 0.34);
+  { const gap = 6, bw = L.colW - 2 * gap, ws = [o.p1, o.px, o.p2].map(p => p * bw); let x = L.colX; [C.home, C.draw, C.away].forEach((col, i) => { rr(x, L.bar, ws[i], 30, 15); c.fillStyle = col; c.fill(); x += ws[i] + gap; }); }
+  // kutucuklar
+  const s0 = o.scores[0], tiles = [['En olası skor', `${s0[0]}-${s0[1]}`, pct(s0[2], 1)], ['2,5 gol üstü', pct(o.o25), ''], ['Karşılıklı gol', pct(o.btts), ''], ['Toplam gol beklentisi', nf(o.lh + o.la), '']];
+  { const gp = 22, tw = (L.tilesW - gp * (L.cols - 1)) / L.cols; tiles.forEach((t, i) => { const x = L.tilesX + (i % L.cols) * (tw + gp), y = L.tilesY + Math.floor(i / L.cols) * (L.tileH + gp);
+    rr(x, y, tw, L.tileH, 18); c.fillStyle = C.tile; c.fill(); c.strokeStyle = C.line; c.lineWidth = 2; c.stroke();
+    tx(t[0], x + 24, y + 42, Bf(500, L.cols === 4 ? 20 : 24), C.mut, 'left', tw - 48); const vw = tx(t[1], x + 24, y + L.tileH - 26, Df(700, L.cols === 4 ? 56 : 66), C.ink); if (t[2]) tx(t[2], x + 24 + vw + 14, y + L.tileH - 26, Bf(500, 24), C.mut); }); }
+  // öne çıkanlar
+  if (L.bulLines) {
+    tx('ÖNE ÇIKANLAR', L.bulX, L.bulY, Bf(600, 22), C.mut); let y = L.bulY + 54, left = L.bulLines; const lh = Math.round(L.bulS * 1.36), font = Bf(400, L.bulS);
+    for (const it of ins.slice(0, 3)) { if (left <= 0) break; let lines = wrap(plain(it.t), font, L.bulW - 34); const cap = Math.min(left, 3); if (lines.length > cap) { lines = lines.slice(0, cap); lines[cap - 1] = lines[cap - 1].replace(/[\s,;:.]+\S*$/, '') + '…'; }
+      c.fillStyle = C.red; rr(L.bulX, y - L.bulS * 0.62, 12, 12, 3); c.fill(); for (const ln of lines) { tx(ln, L.bulX + 34, y, font, C.ink); y += lh; } left -= lines.length; y += 14; }
+    if (fmt === 'h') { c.fillStyle = C.line; c.fillRect(960, 190, 2, L.ft - 190 - 24); }
+  }
+  // alt bant
+  c.fillStyle = C.line; c.fillRect(P, L.ft, W - 2 * P, 2); const fy = L.ft + (H - L.ft) / 2 + 14, fw = mark(P, fy, 36);
+  const bw2 = tx(brand, P + fw + 2, fy, Df(700, 40), C.ink); if (handle) tx(handle, P + fw + bw2 + 20, fy, Bf(500, 26), C.mut, 'left', W * 0.3);
+  tx('İstatistiksel model tahminidir, kesinlik taşımaz', W - P, fy - 4, Bf(400, fmt === 'h' ? 22 : 20), C.mut, 'right', W * 0.44);
+}
+
 // ───────── yönlendirme ve olaylar ─────────
 function route() {
   const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'maclar'; let nav = 'maclar';
@@ -523,6 +620,15 @@ app.addEventListener('click', e => {
   if (cp) { const ta = document.getElementById(cp.dataset.copy), msg = document.getElementById('copy-msg'); const ok = () => { msg.textContent = 'Kopyalandı'; }, fb = () => { ta.focus(); ta.select(); msg.textContent = 'Metin seçildi; Ctrl/⌘+C ile kopyalayın'; };
     try { navigator.clipboard.writeText(ta.value).then(ok, fb); } catch { fb(); } return; }
   if (e.target.closest('[data-reset-abs]')) { const id = location.hash.slice(5); delete UI.absent[id]; return rerender(); }
+  if (e.target.closest('[data-viz-open]')) { UI.viz.open = !UI.viz.open; rerender(); if (UI.viz.open) document.getElementById('viz')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); return; }
+  const vf = e.target.closest('[data-viz-fmt]'); if (vf) { UI.viz.fmt = vf.dataset.vizFmt; document.querySelectorAll('[data-viz-fmt]').forEach(b => b.setAttribute('aria-pressed', b === vf)); return drawViz(); }
+  if (e.target.closest('[data-viz-dl]')) { if (!vizUrl) return; const a = document.createElement('a'); a.href = vizUrl; a.download = vizFile(); document.body.appendChild(a); a.click(); a.remove(); document.getElementById('viz-msg').textContent = 'Görsel indirildi. İndirme başlamadıysa görsele basılı tutup kaydedin.'; return; }
+  if (e.target.closest('[data-viz-share]')) { if (!vizBlob) return; const f = new File([vizBlob], vizFile(), { type: 'image/png' }); navigator.share({ files: [f] }).catch(() => { /* kullanıcı vazgeçti */ }); }
+});
+let vizT = null;
+app.addEventListener('input', e => {
+  if (e.target.id === 'viz-brand') { UI.brand = e.target.value; store.set('sl-brand', UI.brand); } else if (e.target.id === 'viz-handle') { UI.handle = e.target.value; store.set('sl-handle', UI.handle); } else return;
+  clearTimeout(vizT); vizT = setTimeout(drawViz, 180);
 });
 app.addEventListener('change', e => {
   const cb = e.target.closest('[data-abs]'); if (!cb) return; const id = location.hash.slice(5), fx = D.fixtures.find(f => f.id === id); if (!fx) return;

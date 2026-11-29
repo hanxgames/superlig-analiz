@@ -70,7 +70,7 @@ main { padding-block: 22px 56px; display: flex; flex-direction: column; gap: 18p
 .btn { font: 600 14px/1 var(--f-body); padding: 10px 14px; border-radius: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); cursor: pointer; }
 .btn.ghost { background: transparent; color: var(--ink); border-color: var(--line-2); }
 .btn:hover { opacity: .88; }
-.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+.seg { align-self: flex-start; display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
 .seg button { font: 500 13px/1 var(--f-body); padding: 8px 12px; background: transparent; color: var(--ink-2); border: 0; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .res { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; font: 700 12px/1 var(--f-display); color: var(--surface); }
@@ -196,6 +196,12 @@ textarea.share { width: 100%; min-height: 330px; font: 400 13.5px/1.5 var(--f-bo
 .teamgrid a { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
 .teamgrid a:hover { border-color: var(--ink-3); }
 .loading { padding: 60px 0; text-align: center; color: var(--ink-2); }
+.vizwrap { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.vizprev { display: flex; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.vizprev img { display: block; max-width: 100%; max-height: 76vh; width: auto; height: auto; border-radius: 6px; }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.fld input { font: 500 15px/1.2 var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px; width: 100%; }
+@media (max-width: 760px) { .vizwrap { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { .pbar i, .duo i { transition: flex-grow .25s ease; } }
 </style>
 
