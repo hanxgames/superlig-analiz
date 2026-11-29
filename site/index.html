@@ -63,6 +63,9 @@ main { padding-block: 22px 56px; display: flex; flex-direction: column; gap: 18p
 .scroll { overflow-x: auto; }
 .bdg { --c1: #888; --c2: #fff; --tx: #fff; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--c1); color: var(--tx);
   box-shadow: inset 0 0 0 2.5px var(--c2), 0 0 0 1px var(--line-2); font: 700 12.5px/1 var(--f-display); letter-spacing: .02em; }
+.crest { flex: none; width: 34px; height: 34px; object-fit: contain; }
+.crest.sm { width: 24px; height: 24px; }
+.crest.lg { width: 68px; height: 68px; }
 .bdg.sm { width: 24px; height: 24px; font-size: 9.5px; box-shadow: inset 0 0 0 2px var(--c2), 0 0 0 1px var(--line-2); }
 .bdg.lg { width: 60px; height: 60px; font-size: 21px; box-shadow: inset 0 0 0 4px var(--c2), 0 0 0 1px var(--line-2); }
 .tag { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; background: var(--surface); }
@@ -112,6 +115,7 @@ a.mrow:hover { border-color: var(--ink-3); }
   .mrow .tm.r { justify-content: flex-start; text-align: left; flex-direction: row-reverse; }
   .mrow .tm.aw { justify-content: flex-end; flex-direction: row-reverse; text-align: right; }
   .mrow .mid, .mrow .side { grid-column: 1 / -1; }
+  .mrow .tm.aw { order: 2; } .mrow .mid { order: 3; } .mrow .side { order: 4; }
   .mrow .side { flex-direction: row; justify-content: space-between; align-items: baseline; text-align: left; }
   .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 1.6rem; }
@@ -123,7 +127,7 @@ a.mrow:hover { border-color: var(--ink-3); }
 .hero .t h1 { font-size: 1.7rem; overflow-wrap: anywhere; }
 .hero .c { text-align: center; display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .hero .xg { font: 700 2.6rem/1 var(--f-display); letter-spacing: .01em; white-space: nowrap; }
-@media (max-width: 560px) { .hero .t h1 { font-size: 1.2rem; } .hero .xg { font-size: 1.9rem; } .bdg.lg { width: 46px; height: 46px; font-size: 16px; } }
+@media (max-width: 560px) { .hero .t h1 { font-size: 1.2rem; } .hero .xg { font-size: 1.9rem; } .bdg.lg { width: 46px; height: 46px; font-size: 16px; } .crest.lg { width: 52px; height: 52px; } }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }
 .tile { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
 .tile .v { font: 700 1.55rem/1.1 var(--f-display); }

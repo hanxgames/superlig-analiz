@@ -22,7 +22,7 @@ const fTime = new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, hour: '2-digit', 
 const fStamp = new Intl.DateTimeFormat('tr-TR', { timeZone: TZ, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const T = id => D.teams[id];
 const lum = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
-const badge = (id, cls = '') => { const t = T(id); return `<span class="bdg ${cls}" style="--c1:${t.c1};--c2:${t.c2};--tx:${lum(t.c1) > 0.62 ? '#14201C' : '#FFFFFF'}" aria-hidden="true">${esc(t.code)}</span>`; };
+const badge = (id, cls = '') => { const t = T(id); if (t.logo) return `<img class="crest ${cls}" src="${t.logo}" alt="" width="64" height="64" decoding="async">`; return `<span class="bdg ${cls}" style="--c1:${t.c1};--c2:${t.c2};--tx:${lum(t.c1) > 0.62 ? '#14201C' : '#FFFFFF'}" aria-hidden="true">${esc(t.code)}</span>`; };
 const tlink = (id, cls = '') => `<a class="tm ${cls}" href="#takim-${id}">${badge(id, 'sm')}<span class="nm">${esc(T(id).name)}</span></a>`;
 
 // Türkçe ek: -ın/-in/-un/-ün ve -a/-e
@@ -528,17 +528,20 @@ function vizPanel() {
     </div></section>`;
 }
 let vizUrl = null, vizBlob = null, vizSeq = 0;
+const LOGO = {};
+const loadLogo = id => LOGO[id] ??= new Promise(res => { const t = T(id); if (!t.logo) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = t.logo; });
 async function drawViz() {
   const cv = document.getElementById('viz-canvas'), img = document.getElementById('viz-img'); if (!cv || !CUR) return; const seq = ++vizSeq;
   const sample = 'ŞİĞÜÖÇşığüöç0123456789%–';
   try { await Promise.all(['700 60px "Barlow Condensed"', '600 60px "Barlow Condensed"', '400 30px "IBM Plex Sans"', '500 30px "IBM Plex Sans"', '600 30px "IBM Plex Sans"'].map(f => document.fonts.load(f, sample))); } catch { /* yedek yazı tipiyle çizilir */ }
+  const logos = { [CUR.fx.h]: await loadLogo(CUR.fx.h), [CUR.fx.a]: await loadLogo(CUR.fx.a) };
   if (seq !== vizSeq) return;
-  drawCard(cv, UI.viz.fmt, CUR.fx, CUR.o, CUR.ins);
+  drawCard(cv, UI.viz.fmt, CUR.fx, CUR.o, CUR.ins, logos);
   cv.toBlob(b => { if (!b || seq !== vizSeq) return; if (vizUrl) URL.revokeObjectURL(vizUrl); vizBlob = b; vizUrl = URL.createObjectURL(b); img.src = vizUrl; img.style.aspectRatio = `${cv.width} / ${cv.height}`;
     const sh = document.querySelector('[data-viz-share]'); try { if (sh && navigator.canShare && navigator.canShare({ files: [new File([b], 'analiz.png', { type: 'image/png' })] })) sh.hidden = false; } catch { /* paylaşım desteklenmiyor */ } }, 'image/png');
 }
 const vizFile = () => { const { fx } = CUR, slug = x => T(x).name.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); return `${slug(fx.h)}-${slug(fx.a)}-${({ v: '9x16', h: '16x9', s: '1x1' })[UI.viz.fmt]}.png`; };
-function drawCard(cv, fmt, fx, o, ins) {
+function drawCard(cv, fmt, fx, o, ins, logos = {}) {
   const [W, H] = VIZ[fmt]; cv.width = W; cv.height = H; const c = cv.getContext('2d');
   const Hm = T(fx.h), Am = T(fx.a), brand = brandName().toLocaleUpperCase('tr'), handle = handleName(), d = new Date(fx.d);
   const C = { bg0: '#0B1210', bg1: '#182820', ink: '#F3F6F4', mut: '#9DB0A7', line: 'rgba(255,255,255,.13)', red: '#E5283F', home: '#3D94F0', away: '#F2742B', draw: '#7F8E87', tile: 'rgba(255,255,255,.065)', G: '#2FA866', B: '#7F8E87', M: '#D9534F' };
@@ -566,9 +569,12 @@ function drawCard(cv, fmt, fx, o, ins) {
   if (L.venue && fx.info?.st) tx(`${fx.info.st.name}${fx.info.st.city ? ' · ' + fx.info.st.city : ''}`, W / 2, L.venue, Bf(400, 24), C.mut, 'center', W - 2 * P);
   // takımlar
   const team = (t, cx, form) => {
-    c.beginPath(); c.arc(cx, L.cy, L.R + 5, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.16)'; c.fill();
-    c.beginPath(); c.arc(cx, L.cy, L.R, 0, Math.PI * 2); c.fillStyle = t.c1; c.fill(); c.lineWidth = L.R * 0.11; c.strokeStyle = t.c2; c.beginPath(); c.arc(cx, L.cy, L.R * 0.9, 0, Math.PI * 2); c.stroke();
-    tx(t.code, cx, L.cy + L.R * 0.25, Df(700, Math.round(L.R * 0.72)), lum(t.c1) > 0.62 ? '#14201C' : '#FFFFFF', 'center', L.R * 1.45);
+    const im = logos[t.id];
+    if (im) { const box = L.R * 2.1, k = Math.min(box / im.naturalWidth, box / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+      c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 28; c.shadowOffsetY = 8; c.imageSmoothingQuality = 'high'; c.drawImage(im, cx - w / 2, L.cy - h / 2, w, h); c.restore(); }
+    else { c.beginPath(); c.arc(cx, L.cy, L.R + 5, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.16)'; c.fill();
+      c.beginPath(); c.arc(cx, L.cy, L.R, 0, Math.PI * 2); c.fillStyle = t.c1; c.fill(); c.lineWidth = L.R * 0.11; c.strokeStyle = t.c2; c.beginPath(); c.arc(cx, L.cy, L.R * 0.9, 0, Math.PI * 2); c.stroke();
+      tx(t.code, cx, L.cy + L.R * 0.25, Df(700, Math.round(L.R * 0.72)), lum(t.c1) > 0.62 ? '#14201C' : '#FFFFFF', 'center', L.R * 1.45); }
     tx(t.name, cx, L.name, Df(700, L.nameS), C.ink, 'center', L.colW * 0.46); tx(`${t.pos}. sıra · ${t.all.pts} puan`, cx, L.sub, Bf(500, 24), C.mut, 'center');
     if (L.pills && form.length) { const s = 38, gp = 8, x0 = cx - (form.length * (s + gp) - gp) / 2; form.forEach((f, i) => { rr(x0 + i * (s + gp), L.pills, s, s, 8); c.fillStyle = C[f.r]; c.fill(); tx(f.r, x0 + i * (s + gp) + s / 2, L.pills + s * 0.72, Df(700, 26), '#FFFFFF', 'center'); }); }
   };

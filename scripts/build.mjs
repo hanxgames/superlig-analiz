@@ -621,6 +621,14 @@ for (const id of TEAM_IDS) {
   TEAMS[id] = { ...TEAMS[id],
   };
 }
+// kulüp logoları: raw/logos → site/logos (takımın ESPN kimliğiyle)
+{
+  const dst = path.join(ROOT, 'site/logos'); fs.mkdirSync(dst, { recursive: true });
+  for (const id of TEAM_IDS) {
+    const src = [E2F_TEAM[id] && path.join(ROOT, 'raw/logos', `fm_${E2F_TEAM[id]}.png`), path.join(ROOT, 'raw/logos', `espn_${id}.png`)].find(f => f && fs.existsSync(f));
+    if (src) { fs.copyFileSync(src, path.join(dst, `${id}.png`)); TEAMS[id].logo = `logos/${id}.png`; }
+  }
+}
 // metrik sıralamaları (1 = en iyi)
 const RANKS = {}; {
   const hi = ['bc', 'tib', 'xgot', 'xgSet', 'xgOpen', 'duel', 'aerial', 'intc', 'drb', 'inBox', 'xgPerShot', 'fastXg', 'ppg', 'gfpm', 'xgf', 'xgd', 'shots', 'sot', 'shotAcc', 'conv', 'corners', 'poss', 'passAcc', 'passes', 'tackles', 'savePct', 'csPct', 'xpts', 'finish', 'gkOver', 'luck', 'behindWon', 'lateF', 'o25', 'btts', 'h1gf', 'h2gf', 'tackleAcc', 'clear', 'sfPpg', 'cfPpg', 'sf'];

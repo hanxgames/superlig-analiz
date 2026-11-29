@@ -171,6 +171,17 @@ await pool(need, 8, async id => {
 });
 log('özet tamam', Object.keys(sums).length, 'eksik', miss);
 
+// ikili dosya indirme (logolar); PNG imzası doğrulanır
+async function download(url, file) {
+  if (fs.existsSync(file) && fs.statSync(file).size > 500) return true;
+  for (let i = 0; i < 3; i++) {
+    try { await run('curl', ['-s', '-m', '40', '-A', 'Mozilla/5.0', '-o', file + '.tmp', url]);
+      const b = fs.readFileSync(file + '.tmp'); if (b.length > 500 && b.subarray(1, 4).toString() === 'PNG') { fs.renameSync(file + '.tmp', file); return true; } } catch { /* yeniden dene */ }
+    await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  fs.rmSync(file + '.tmp', { force: true }); return false;
+}
+
 // 5) Puan durumu (doğrulama için)
 const standings = await cached('standings.json', 'https://site.api.espn.com/apis/v2/sports/soccer/tur.1/standings', { volatile: true });
 const table = (standings?.children?.[0]?.standings?.entries || []).map(e => {
@@ -181,6 +192,14 @@ const table = (standings?.children?.[0]?.standings?.entries || []).map(e => {
 let fm = null;
 try { fm = await fetchFotmob({ RAW, FRESH, log }); } catch (e) { log('FotMob hatası:', e.message); }
 if (!fm) { try { const old = JSON.parse(fs.readFileSync(path.join(RAW, 'bundle.json'), 'utf8')); if (old.fm) { fm = old.fm; log('FotMob: önceki çekimin verisi kullanılıyor'); } } catch { /* önceki veri yok */ } }
+// 7) Kulüp logoları: FotMob (192 px); FotMob yoksa ESPN
+fs.mkdirSync(path.join(RAW, 'logos'), { recursive: true });
+{
+  let n = 0;
+  if (fm) await pool(Object.keys(fm.teams), 4, async id => { if (await download(`https://images.fotmob.com/image_resources/logo/teamlogo/${id}.png`, path.join(RAW, 'logos', `fm_${id}.png`))) n++; });
+  else await pool(teams, 4, async t => { if (await download(`https://a.espncdn.com/i/teamlogos/soccer/500/${t.id}.png`, path.join(RAW, 'logos', `espn_${t.id}.png`))) n++; });
+  log('logo', n);
+}
 
 fs.writeFileSync(path.join(RAW, 'bundle.json'), JSON.stringify({
   fetchedAt: new Date().toISOString(), season: SEASON, teams, matches: [...matches.values()].sort((a, b) => a.date.localeCompare(b.date)),

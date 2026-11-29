@@ -26,5 +26,6 @@ ${body.replace('<script src="app.js"></script>', `<script src="app.js?v=${v}"></
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 fs.writeFileSync(path.join(DIST, 'app.js'), fs.readFileSync(path.join(SITE, 'app.js'), 'utf8').replace("fetch('data.json')", `fetch('data.json?v=${v}')`));
 fs.copyFileSync(path.join(SITE, 'data.json'), path.join(DIST, 'data.json'));
+if (fs.existsSync(path.join(SITE, 'logos'))) fs.cpSync(path.join(SITE, 'logos'), path.join(DIST, 'logos'), { recursive: true });
 fs.writeFileSync(path.join(DIST, '.nojekyll'), '');
 console.log('dist hazır:', fs.readdirSync(DIST).join(', '));
