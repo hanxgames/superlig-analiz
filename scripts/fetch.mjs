@@ -10,8 +10,8 @@ import { fetchFotmob } from './fotmob.mjs';
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const RAW = path.join(ROOT, 'raw');
 const FRESH = process.argv.includes('--fresh');
-const SEASON = 2026;
-const PAST = [2025, 2024, 2023];
+let SEASON = 2026;            // güncel sezon aşağıda ESPN'den okunur; bu değer yalnızca yedektir
+let PAST = [2025, 2024, 2023];
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const CORE = 'https://sports.core.api.espn.com/v2/sports/soccer/leagues/tur.1';
 
@@ -90,6 +90,13 @@ function slimEvent(e) {
 }
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+// 0) Güncel sezonu ESPN'den oku (yeni sezon başladığında elle değişiklik gerekmez)
+{
+  const sb = await get(`${SITE}/tur.1/scoreboard`), y = sb?.leagues?.[0]?.season?.year;
+  if (Number.isInteger(y) && y >= SEASON) { SEASON = y; PAST = [y - 1, y - 2, y - 3]; }
+  log('sezon', SEASON);
+}
 
 // 1) Takımlar
 const teamsRaw = await cached('teams.json', `${SITE}/tur.1/teams`, { volatile: true });

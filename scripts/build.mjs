@@ -30,6 +30,8 @@ const TM = {
   '132334': ['Çorum FK', 'ÇOR', '#C8102E', '#1A1A1A'],
 };
 const TEAM_IDS = B.teams.map(t => t.id);
+// Listede olmayan (yeni yükselen) takımlar için ESPN adı ve nötr renklerle yedek kimlik
+for (const t of B.teams) TM[t.id] ??= [t.name, (t.abbr || t.name).slice(0, 3).toLocaleUpperCase('tr'), '#' + (t.color && t.color !== '000000' ? t.color : '4B5A54'), '#' + (t.alt && t.alt !== '000000' ? t.alt : 'FFFFFF')];
 const tname = id => TM[id]?.[0] || pastNames[id] || id;
 const pastNames = {};
 

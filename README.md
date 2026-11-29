@@ -15,7 +15,7 @@ Node 22 ve `curl` dışında bağımlılık yoktur.
 
 ## Otomatik güncelleme
 
-`.github/workflows/yayinla.yml` her gün dört kez (ve `main` dalına her gönderimde) veriyi yeniden çeker,
+`.github/workflows/yayinla.yml` üç saatte bir (ve `main` dalına her gönderimde) veriyi yeniden çeker,
 modeli çalıştırır ve GitHub Pages'e yayınlar. Elle tetiklemek için: Actions → "Veriyi güncelle ve yayınla" → Run workflow.
 
 Kurulum için depo ayarlarında **Settings → Pages → Source: GitHub Actions** seçilmelidir.
@@ -29,3 +29,7 @@ Kurulum için depo ayarlarında **Settings → Pages → Source: GitHub Actions*
 - 20.000 tekrarlı sezon simülasyonu ve yalnızca geçmiş veriyle yapılan geriye dönük test
 
 Ayrıntılar sitedeki **Model** sayfasında.
+
+Sezon değiştiğinde güncel sezon ESPN'den otomatik okunur. İş akışı ayda bir küçük bir zaman damgası göndererek
+GitHub'ın hareketsiz depolarda zamanlamayı durdurmasını önler. Bir çalıştırma hata verirse önceki yayın olduğu gibi kalır
+ve GitHub hesap sahibine e-posta gönderir.
