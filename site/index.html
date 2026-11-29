@@ -204,6 +204,8 @@ textarea.share { width: 100%; min-height: 330px; font: 400 13.5px/1.5 var(--f-bo
 .vizprev { display: flex; justify-content: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
 .vizprev img { display: block; max-width: 100%; max-height: 76vh; width: auto; height: auto; border-radius: 6px; }
 .fld { display: flex; flex-direction: column; gap: 6px; }
+.login { max-width: 400px; width: 100%; margin: 6vh auto 0; gap: 18px; }
+.login .btn { align-self: flex-start; } .btn:disabled { opacity: .55; cursor: default; }
 /* PDF rapor sayfaları: A4 (794×1123 px), açık tema sabit; ekran genişliğinden bağımsız dizilim */
 .pdfstage { position: absolute; left: -12000px; top: 0; width: 794px; }
 .ppage { --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #F4F6F5; --line: #DCE2DF; --line-2: #C5CEC9; --ink: #14201C; --ink-2: #4B5A54; --ink-3: #74827C; --brand: #C8102E; --home: #2A6FDB; --away: #E8590C; --draw: #9AA6A0; --good: #0B7A3B; --warn: #A86200; --bad: #B3261E; --seq: #2A6FDB;
@@ -238,7 +240,7 @@ textarea.share { width: 100%; min-height: 330px; font: 400 13.5px/1.5 var(--f-bo
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#maclar"><i></i>Süper Lig Maç Analizi</a>
-    <nav class="nav" aria-label="Bölümler">
+    <nav class="nav" aria-label="Bölümler" hidden>
       <a href="#maclar" data-nav="maclar">Maçlar</a>
       <a href="#lig" data-nav="lig">Lig</a>
       <a href="#takimlar" data-nav="takimlar">Takımlar</a>
@@ -250,6 +252,7 @@ textarea.share { width: 100%; min-height: 330px; font: 400 13.5px/1.5 var(--f-bo
 <footer class="foot">
   <div class="wrap">
     <span id="foot-data"></span>
+    <span id="foot-auth" class="row" hidden><span></span><button class="btn ghost" type="button" style="padding:6px 10px;font-size:12.5px">Çıkış yap</button></span>
     <span>Bu sayfadaki tahminler istatistiksel bir modelin çıktısıdır; eğlence ve içerik üretimi amaçlıdır, kesinlik taşımaz ve bahis tavsiyesi değildir.</span>
   </div>
 </footer>

@@ -33,3 +33,23 @@ Ayrıntılar sitedeki **Model** sayfasında.
 Sezon değiştiğinde güncel sezon ESPN'den otomatik okunur. İş akışı ayda bir küçük bir zaman damgası göndererek
 GitHub'ın hareketsiz depolarda zamanlamayı durdurmasını önler. Bir çalıştırma hata verirse önceki yayın olduğu gibi kalır
 ve GitHub hesap sahibine e-posta gönderir.
+
+## Giriş kilidi (isteğe bağlı)
+
+Depoda `KULLANICILAR` adlı bir Actions gizli anahtarı (Settings → Secrets and variables → Actions) tanımlıysa
+site giriş ekranıyla açılır ve veri şifreli yayınlanır; tanımlı değilse site herkese açıktır.
+
+Her satıra bir hesap yazılır:
+
+```
+kullaniciadi:sifre
+misafir:baska-bir-sifre:2026-12-31
+```
+
+Üçüncü alan isteğe bağlı son geçerlilik tarihidir (o gün dahil, Türkiye saati). Hesap eklemek, silmek ya da şifre
+değiştirmek için gizli anahtarın değeri güncellenir; değişiklik bir sonraki yayında (en geç üç saat içinde, ya da
+Actions → Run workflow ile hemen) geçerli olur.
+
+Veri her yayında yeni bir anahtarla AES-256-GCM ile şifrelenir; bu anahtar her hesap için kullanıcı adı ve şifreden
+PBKDF2 ile türetilen anahtarla sarılır. Şifreler depoda ya da yayında yer almaz. Kaba kuvvet denemelerine karşı
+uzun şifre (en az 12 karakter) kullanın.

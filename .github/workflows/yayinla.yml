@@ -38,6 +38,8 @@ jobs:
         run: node scripts/build.mjs
       - name: Sayfayı paketle
         run: node scripts/pages.mjs
+        env:
+          KULLANICILAR: ${{ secrets.KULLANICILAR }}
       # GitHub, 60 gün hareketsiz kalan depolarda zamanlanmış iş akışlarını durdurur.
       # Son gönderimden 30 gün geçtiyse küçük bir zaman damgası gönderilerek zamanlama canlı tutulur.
       - name: Zamanlamayı canlı tut

@@ -730,9 +730,73 @@ app.addEventListener('change', e => {
   const s = absentOf(fx); cb.checked ? s.add(cb.dataset.abs) : s.delete(cb.dataset.abs); const fid = cb.id; rerender(); document.getElementById(fid)?.focus({ preventScroll: true });
 });
 
-fetch('data.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+// ───────── giriş ve veri yükleme ─────────
+// Site kilitliyse (kilit.json varsa) veri şifrelidir: kullanıcı adı + şifreden türetilen anahtar, içerik anahtarını açar.
+const te = new TextEncoder();
+const b64 = { enc: u8 => { let x = ''; for (const c of u8) x += String.fromCharCode(c); return btoa(x); }, dec: x => Uint8Array.from(atob(x), c => c.charCodeAt(0)) };
+const sess = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* depolama kapalı */ } } };
+const normUser = u => u.normalize('NFC').trim().toLocaleLowerCase('tr');
+const sha256 = async bytes => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+const userId = async u => [...(await sha256(te.encode('superlig-analiz|id|' + u))).subarray(0, 12)].map(c => c.toString(16).padStart(2, '0')).join('');
+async function deriveKey(u, pw, iter) {
+  const base = await crypto.subtle.importKey('raw', te.encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: await sha256(te.encode('superlig-analiz|tuz|' + u)), iterations: iter }, base, 256));
+}
+async function aesDec(key, blob) { const k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']); return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: blob.subarray(0, 12) }, k, blob.subarray(12))); }
+const gunzip = async u8 => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+const todayTR = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
+let LOCK = null;
+class AuthError extends Error {}
+async function openData(key, id) {
+  const ent = LOCK.users[id]; if (!ent) throw new AuthError('yok'); if (ent.exp && ent.exp < todayTR()) throw new AuthError('sure');
+  let K; try { K = await aesDec(key, b64.dec(ent.w)); } catch { throw new AuthError('yok'); }
+  const r = await fetch('data.enc?v=' + encodeURIComponent(LOCK.built), { cache: 'no-store' }); if (!r.ok) throw new Error('veri');
+  return JSON.parse(new TextDecoder().decode(await gunzip(await aesDec(K, new Uint8Array(await r.arrayBuffer())))));
+}
+function start(d, who) {
   D = d; for (const f of D.fixtures) { nextFix[f.h] ??= f.id; nextFix[f.a] ??= f.id; }
   document.getElementById('foot-data').textContent = `Veri güncelliği: ${fStamp.format(new Date(D.dataAt))} (Türkiye saati) · ${D.played.length} oynanmış maç · kaynak: ESPN${D.model.fotmob ? ' ve FotMob' : ''}`;
+  document.querySelector('.nav').hidden = false;
+  const fa = document.getElementById('foot-auth'); if (who && fa) { fa.hidden = false; fa.querySelector('span').textContent = `Giriş yapan: ${who}`; }
   lastHash = location.hash; route();
-}).catch(() => { app.innerHTML = `<section class="panel stack"><h1>Veri yüklenemedi</h1><p class="sub">Sayfayı yenileyin. Sorun sürerse veri dosyası eksik yayımlanmış olabilir.</p></section>`; });
+}
+const dataError = () => { app.innerHTML = `<section class="panel stack"><h1>Veri yüklenemedi</h1><p class="sub">Sayfayı yenileyin. Sorun sürerse veri dosyası eksik yayımlanmış olabilir.</p></section>`; };
+function showLogin() {
+  document.querySelector('.nav').hidden = true;
+  app.innerHTML = `<section class="panel stack login"><div class="stack" style="gap:4px"><span class="eyebrow">Üyelere özel</span><h1>Giriş yapın</h1></div>
+    <form id="login" class="stack" style="gap:14px" novalidate>
+      <label class="fld"><span class="eyebrow">Kullanıcı adı</span><input type="text" id="lg-user" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="fld"><span class="eyebrow">Şifre</span><input type="password" id="lg-pass" autocomplete="current-password" required></label>
+      <label class="row" style="gap:8px;font-size:13.5px;cursor:pointer"><input type="checkbox" id="lg-keep" checked> Bu cihazda oturumu açık tut</label>
+      <button class="btn" type="submit" id="lg-btn">Giriş yap</button>
+      <p class="sub" id="lg-msg" role="alert"></p>
+    </form></section>`;
+  const form = document.getElementById('login'), msg = document.getElementById('lg-msg'), btn = document.getElementById('lg-btn');
+  document.getElementById('lg-user').focus();
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); const u = normUser(document.getElementById('lg-user').value), pw = document.getElementById('lg-pass').value;
+    if (!u || !pw) { msg.textContent = 'Kullanıcı adınızı ve şifrenizi yazın.'; return; }
+    btn.disabled = true; msg.textContent = 'Kontrol ediliyor…';
+    try {
+      const id = await userId(u), key = await deriveKey(u, pw, LOCK.iter), d = await openData(key, id);
+      const rec = JSON.stringify({ u, id, k: b64.enc(key) }); if (document.getElementById('lg-keep').checked) store.set('sl-auth', rec); else sess.set('sl-auth', rec);
+      start(d, u);
+    } catch (err) {
+      btn.disabled = false; document.getElementById('lg-pass').value = '';
+      msg.textContent = err instanceof AuthError ? (err.message === 'sure' ? 'Bu hesabın süresi dolmuş.' : 'Kullanıcı adı veya şifre hatalı.') : 'Giriş sırasında bir sorun oluştu. Sayfayı yenileyip yeniden deneyin.';
+    }
+  });
+}
+function logout() { try { localStorage.removeItem('sl-auth'); sessionStorage.removeItem('sl-auth'); } catch { /* depolama kapalı */ } location.reload(); }
+document.getElementById('foot-auth')?.querySelector('button')?.addEventListener('click', logout);
+(async () => {
+  let lock = null;
+  try { const r = await fetch('kilit.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) lock = await r.json(); } catch { /* kilit dosyası yok: site açık */ }
+  if (!lock) { try { const r = await fetch('data.json?t=' + Date.now()); if (!r.ok) throw new Error(r.status); start(await r.json()); } catch { dataError(); } return; }
+  LOCK = lock;
+  if (!window.crypto?.subtle || typeof DecompressionStream === 'undefined') { app.innerHTML = `<section class="panel stack"><h1>Tarayıcı desteklenmiyor</h1><p class="sub">Giriş için güncel bir tarayıcı gerekir (Chrome, Safari 16.4+, Firefox 113+).</p></section>`; return; }
+  const saved = store.get('sl-auth') || sess.get('sl-auth');
+  if (saved) { try { const a = JSON.parse(saved); start(await openData(b64.dec(a.k), a.id), a.u); return; } catch (err) { if (!(err instanceof AuthError)) { dataError(); return; } try { localStorage.removeItem('sl-auth'); sessionStorage.removeItem('sl-auth'); } catch { /* yok */ } } }
+  showLogin();
+})();
 })();
