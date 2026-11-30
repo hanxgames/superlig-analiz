@@ -748,6 +748,27 @@ const FIX = fixtures.map(f => {
     steps: steps.map(s => [r3(s[0]), r3(s[1])]), rest: [rh, ra], ex: { co, sh, yc, poss: r1(poss) }, info, mkt };
 });
 
+// ───────────────────────── Tahmin arşivi ─────────────────────────
+// Başlamasına 2 saatten az kalan her maçın o anda sitede görünen tahmini (bilinen eksikler dahil) bir kez kaydedilir ve
+// sonradan değiştirilmez. Karne sayfası, model sonradan değişse bile maçtan önce yayınlanan tahmini bu dosyadan okur.
+const ARCH_FILE = path.join(ROOT, 'arsiv/tahminler.json');
+let ARCH = {}; try { ARCH = JSON.parse(fs.readFileSync(ARCH_FILE, 'utf8')); } catch { /* arşiv henüz yok */ }
+{
+  let added = 0;
+  for (const f of FIX) {
+    const dt = Date.parse(f.d) - Date.now(); if (!(dt > 0 && dt < 2 * 3600e3) || ARCH[f.id]) continue;
+    let [lh, la] = f.steps[f.steps.length - 1];
+    if (f.info) {
+      const eff = (tid, i) => { let a = 0, d = 0; for (const o of f.info.out[i]) { if (!o.p || (o.t === 'i' && /doubtful|back in training/i.test(o.ret || ''))) continue; const p = PLAYERS[tid].find(x => x.id === o.p); if (p) { a += p.ax; d += p.dx; } } return [Math.max(0.8, 1 - a), Math.min(1.15, 1 + d)]; };
+      const [ah, dh] = eff(f.h, 0), [aa, da] = eff(f.a, 1); lh *= ah * da; la *= aa * dh;
+    }
+    const o = outcome(lh, la, RHO);
+    ARCH[f.id] = { at: new Date().toISOString(), d: f.d, h: TM[f.h][0], a: TM[f.a][0], p: [r3(o.p1), r3(o.px), r3(o.p2)], l: [r2(lh), r2(la)], mkt: f.mkt || null }; added++;
+  }
+  if (added) { fs.mkdirSync(path.dirname(ARCH_FILE), { recursive: true }); fs.writeFileSync(ARCH_FILE, '{\n' + Object.entries(ARCH).sort((x, y) => x[1].d.localeCompare(y[1].d)).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n'); }
+  console.log('tahmin arşivi:', Object.keys(ARCH).length, 'kayıt,', added, 'yeni');
+}
+
 // ───────────────────────── Sezon simülasyonu (Monte Carlo) ─────────────────────────
 function rpois(l) { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= Math.random(); } while (p > L); return k - 1; }
 const SIM = (() => {
@@ -773,7 +794,8 @@ const PLAYED = cur.map(m => {
   const goals = m.s ? [...sh.goals.map(g => [g.min, g.extra, 0, g.pn, g.type]), ...sa.goals.map(g => [g.min, g.extra, 1, g.pn, g.type])].sort((x, y) => x[0] - y[0] || x[1] - y[1]) : [];
   const stat = s => s ? [s.shots, s.sot, s.st.possessionPct || 0, s.st.wonCorners || 0, s.st.foulsCommitted || 0, s.st.yellowCards || 0, s.st.redCards || 0, r2(s.xg), s.st.totalPasses || 0, s.st.accuratePasses || 0, s.st.offsides || 0, s.st.saves || 0, s.bc ?? null, s.tib ?? null, s.xgot ?? null] : null;
   return { id: m.id, d: m.date, h: m.h, a: m.a, hg: m.hg, ag: m.ag, ht: m.s ? [sh.h1, sa.h1] : null, wk: WEEK[m.id], f: m.s ? [sh.formation, sa.formation] : null, ref: m.ref || null, att: m.att || null,
-    st: m.s ? [stat(sh), stat(sa)] : null, goals, pre: pre ? [r3(pre.p[0]), r3(pre.p[1]), r3(pre.p[2]), r2(pre.lh), r2(pre.la)] : null };
+    st: m.s ? [stat(sh), stat(sa)] : null, goals, pre: pre ? [r3(pre.p[0]), r3(pre.p[1]), r3(pre.p[2]), r2(pre.lh), r2(pre.la)] : null,
+    live: ARCH[m.id] ? [...ARCH[m.id].p, ...ARCH[m.id].l, ARCH[m.id].at] : null, mkt: ODDS[m.id] ? marketProbs(ODDS[m.id]).map(r3) : (ARCH[m.id]?.mkt || null) };
 });
 
 // ───────────────────────── Aralarındaki maçlar ─────────────────────────

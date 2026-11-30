@@ -125,14 +125,15 @@ function fixRow(f) {
 }
 function playedRow(m) {
   const d = new Date(m.d); let pre = '<span class="mut">Maç öncesi tahmin yok</span>';
-  if (m.pre) { const o = { p1: m.pre[0], px: m.pre[1], p2: m.pre[2] }, pick = o.p1 >= o.px && o.p1 >= o.p2 ? 0 : o.p2 >= o.px ? 2 : 1, res = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2;
+  const q = m.live || m.pre;
+  if (q) { const o = { p1: q[0], px: q[1], p2: q[2] }, pick = o.p1 >= o.px && o.p1 >= o.p2 ? 0 : o.p2 >= o.px ? 2 : 1, res = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2;
     pre = `${plab(o)}${pbar(o)}`; var hit = pick === res; }
   return `<a class="mrow" href="#mac-${m.id}">
     <div class="when"><b>${fDay.format(d)}</b>Oynandı</div>
     <div class="tm r"><span class="nm">${esc(T(m.h).name)}</span>${badge(m.h)}</div>
     <div class="mid">${pre}</div>
     <div class="tm aw">${badge(m.a)}<span class="nm">${esc(T(m.a).name)}</span></div>
-    <div class="side"><b class="score">${m.hg} – ${m.ag}</b>${m.pre ? `<span class="tag ${hit ? 'good' : 'bad'}">${hit ? '✓ Tahmin tuttu' : '✕ Tahmin tutmadı'}</span>` : ''}</div>
+    <div class="side"><b class="score">${m.hg} – ${m.ag}</b>${q ? `<span class="tag ${hit ? 'good' : 'bad'}">${hit ? '✓ Tahmin tuttu' : '✕ Tahmin tutmadı'}</span>` : ''}</div>
   </a>`;
 }
 function viewMatches(wkArg) {
@@ -154,7 +155,7 @@ function viewMatches(wkArg) {
       <a class="tile" href="#mac-${gol.f.id}"><div class="l">En gollü beklenti</div><div class="v">${nf(gol.o.lh + gol.o.la)} gol</div><div class="l">${nm(gol)} · 2,5 üstü ${pct(gol.o.o25)}</div></a>
     </div>`;
   }
-  const hits = pl.filter(m => m.pre).map(m => { const pick = m.pre[0] >= m.pre[1] && m.pre[0] >= m.pre[2] ? 0 : m.pre[2] >= m.pre[1] ? 2 : 1; return pick === (m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2); });
+  const hits = pl.filter(m => m.live || m.pre).map(m => { const q = m.live || m.pre, pick = q[0] >= q[1] && q[0] >= q[2] ? 0 : q[2] >= q[1] ? 2 : 1; return pick === (m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2); });
   app.innerHTML = `
     <div class="stack"><span class="eyebrow">${esc(D.season)} sezonu · maç maç tahmin</span>
       <div class="row" style="justify-content:space-between"><h1>${wk === 'ert' ? 'Erteleme maçları' : wk + '. Hafta'} <span class="mut" style="font-weight:500">${range}</span></h1>${KEY}</div></div>
@@ -408,7 +409,7 @@ function viewMatch(id) {
 function viewPlayed(m) {
   const H = T(m.h), A = T(m.a), d = new Date(m.d), L = ['Şut', 'İsabetli şut', 'Topla oynama %', 'Korner', 'Faul', 'Sarı kart', 'Kırmızı kart', 'xG', 'Pas', 'İsabetli pas', 'Ofsayt', 'Kurtarış', 'Net gol pozisyonu', 'Rakip ceza sahasında topla buluşma', 'xGOT'];
   const rows = m.st ? L.map((l, i) => { const a = m.st[0][i], b = m.st[1][i], t = a + b || 1; if (a == null && b == null) return ''; return `<div class="lab">${l}</div><div class="v">${nf(a, i === 7 || i === 14 ? 2 : i === 2 ? 1 : 0)}</div><div class="duo"><i class="h" style="flex:${Math.max(a / t, .02)}"></i><i class="a" style="flex:${Math.max(b / t, .02)}"></i></div><div class="v r">${nf(b, i === 7 || i === 14 ? 2 : i === 2 ? 1 : 0)}</div>`; }).join('') : '';
-  const o = m.pre ? { p1: m.pre[0], px: m.pre[1], p2: m.pre[2] } : null;
+  const q = m.live || m.pre, o = q ? { p1: q[0], px: q[1], p2: q[2] } : null;
   app.innerHTML = `<div class="row sub"><a href="#hafta-${m.wk > 0 ? m.wk : 'ert'}">← ${wkLabel(m.wk)}</a><span>·</span><span>${fDayL.format(d)}</span>${m.ref ? `<span>·</span><span>Hakem: ${esc(m.ref)}</span>` : ''}${m.att ? `<span>·</span><span>${n0(m.att)} seyirci</span>` : ''}</div>
     <section class="panel stack" style="gap:16px"><div class="hero">
       <a class="t" href="#takim-${m.h}">${badge(m.h, 'lg')}<h1>${esc(H.name)}</h1><span class="sub">${esc(m.f?.[0] || '')}</span></a>
@@ -416,7 +417,7 @@ function viewPlayed(m) {
       <a class="t" href="#takim-${m.a}">${badge(m.a, 'lg')}<h1>${esc(A.name)}</h1><span class="sub">${esc(m.f?.[1] || '')}</span></a></div>
       ${m.goals.length ? `<div class="row" style="justify-content:center">${m.goals.map(g => `<span class="tag">${badge(g[2] ? m.a : m.h, 'sm')} ${g[0]}'${g[1] ? '+' + g[1] : ''} ${esc(g[3] || '')}${g[4] === 'p' ? ' (P)' : g[4] === 'og' ? ' (KK)' : ''}</span>`).join('')}</div>` : ''}</section>
     <div class="grid2">
-      ${o ? `<section class="panel stack"><h2>Maç öncesi tahmin</h2>${plab(o)}${pbar(o, 'tall')}${KEY}<p class="sub">Beklenen gol ${nf(m.pre[3])} – ${nf(m.pre[4])}. Bu tahmin yalnızca maç gününden önceki veriyle üretilmiştir.</p></section>` : ''}
+      ${o ? `<section class="panel stack"><h2>Maç öncesi tahmin</h2>${plab(o)}${pbar(o, 'tall')}${KEY}<p class="sub">Beklenen gol ${nf(q[3])} – ${nf(q[4])}. ${m.live ? `Bu, maç başlamadan önce sitede yayınlanan tahmindir (${fStamp.format(new Date(m.live[5]))}).` : 'Bu tahmin geriye dönüktür: bugünkü model yalnızca maç gününden önceki veriyle çalıştırılmıştır.'}</p></section>` : ''}
       ${rows ? `<section class="panel"><h2>Maç istatistikleri</h2><div class="cmp">${rows}</div></section>` : ''}
     </div>`;
 }
@@ -482,6 +483,41 @@ function viewTeam(id) {
 }
 
 // ───────── MODEL ─────────
+// ───────── KARNE ─────────
+function karneRows() {
+  return D.played.filter(m => m.live || m.pre).map(m => {
+    const q = m.live || m.pre, p = [q[0], q[1], q[2]], mk = markets(q[3], q[4]), res = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2, pick = p.indexOf(Math.max(...p));
+    const mp = m.mkt ? m.mkt.indexOf(Math.max(...m.mkt)) : null, s3 = mk.scores.slice(0, 3);
+    return { m, live: !!m.live, p, pick, res, hit: pick === res, conf: p[pick], ouPick: mk.o25 > 0.5, ouHit: (mk.o25 > 0.5) === (m.hg + m.ag > 2), btPick: mk.btts > 0.5, btHit: (mk.btts > 0.5) === (m.hg > 0 && m.ag > 0),
+      ex: mk.scores[0][0] === m.hg && mk.scores[0][1] === m.ag, ex3: s3.some(x => x[0] === m.hg && x[1] === m.ag), top: mk.scores[0], mktHit: mp == null ? null : mp === res, xg: [q[3], q[4]] };
+  });
+}
+function viewKarne() {
+  const R = karneRows(), n = R.length; if (!n) { app.innerHTML = `<section class="panel stack"><h1>Karne</h1><p class="sub">Henüz karşılaştırılacak oynanmış maç yok.</p></section>`; return; }
+  const rate = (xs, f) => xs.length ? xs.filter(f).length / xs.length : null, frac = (xs, f) => `${xs.filter(f).length}/${xs.length}`;
+  const liveN = R.filter(r => r.live).length, mk = R.filter(r => r.mktHit != null);
+  const tiles = [[pct(rate(R, r => r.hit), 1), `Maç sonucu (${frac(R, r => r.hit)})`], [pct(rate(R, r => r.m.hg > r.m.ag), 1), 'Kıyas: hep ev sahibi'],
+    ...(mk.length >= 10 ? [[pct(rate(mk, r => r.mktHit), 1), `Kıyas: bahis piyasası (${mk.length} maç)`], [pct(rate(mk, r => r.hit), 1), 'Aynı maçlarda model']] : []),
+    [pct(rate(R, r => r.ouHit), 1), `2,5 alt/üst (${frac(R, r => r.ouHit)})`], [pct(rate(R, r => r.btHit), 1), `Karşılıklı gol (${frac(R, r => r.btHit)})`], [pct(rate(R, r => r.ex), 1), `Tam skor (${frac(R, r => r.ex)})`], [pct(rate(R, r => r.ex3), 1), `İlk 3 skordan biri (${frac(R, r => r.ex3)})`]];
+  const buckets = [[0, .45, 'Dengeli (%45 altı)'], [.45, .55, 'Hafif favori (%45–55)'], [.55, .65, 'Favori (%55–65)'], [.65, 1.01, 'Net favori (%65 üstü)']].map(([lo, hi, lab]) => { const xs = R.filter(r => r.conf >= lo && r.conf < hi); return xs.length ? `<tr><td class="l">${lab}</td><td>${xs.length}</td><td>${pct(xs.reduce((s, r) => s + r.conf, 0) / xs.length)}</td><td>${pct(rate(xs, r => r.hit))}</td><td>${frac(xs, r => r.hit)}</td></tr>` : ''; }).join('');
+  const wks = [...new Set(R.map(r => r.m.wk))].filter(w => w > 0).sort((a, b) => b - a);
+  const wkRows = wks.map(w => { const xs = R.filter(r => r.m.wk === w), h = xs.filter(r => r.hit).length; return `<tr><td class="l"><a href="#hafta-${w}">${w}. Hafta</a></td><td>${xs.length}</td><td>${h}/${xs.length}<span class="cellbar"><i style="width:${h / xs.length * 100}%"></i></span></td><td>${frac(xs, r => r.ouHit)}</td><td>${frac(xs, r => r.btHit)}</td><td>${frac(xs, r => r.ex)}</td></tr>`; }).join('');
+  const byTeam = D.table.map(t => { const xs = R.filter(r => r.m.h === t.id || r.m.a === t.id); return { id: t.id, n: xs.length, h: xs.filter(r => r.hit).length }; }).filter(x => x.n).sort((a, b) => b.h / b.n - a.h / a.n);
+  const tag = (ok, yes, no) => `<span class="tag ${ok ? 'good' : 'bad'}">${ok ? '✓' : '✕'} ${ok ? yes : no}</span>`;
+  const pickName = r => r.pick === 0 ? T(r.m.h).name : r.pick === 2 ? T(r.m.a).name : 'Beraberlik';
+  const list = [...R].sort((a, b) => b.m.d.localeCompare(a.m.d)).map(r => `<tr><td class="l mut">${fDay.format(new Date(r.m.d))}</td><td class="l"><a class="tm" href="#mac-${r.m.id}">${badge(r.m.h, 'sm')}<span class="nm">${esc(T(r.m.h).name)}</span></a></td><td class="c num">${r.m.hg} – ${r.m.ag}</td><td class="l"><a class="tm" href="#mac-${r.m.id}">${badge(r.m.a, 'sm')}<span class="nm">${esc(T(r.m.a).name)}</span></a></td>
+    <td>${pct(r.p[0])} · ${pct(r.p[1])} · ${pct(r.p[2])}</td><td class="l">${esc(pickName(r))} <span class="mut">${pct(r.conf)}</span></td><td class="c">${tag(r.hit, 'Tuttu', 'Tutmadı')}</td><td class="c">${tag(r.ouHit, r.ouPick ? 'Üst' : 'Alt', r.ouPick ? 'Üst' : 'Alt')}</td><td class="c">${tag(r.btHit, r.btPick ? 'Var' : 'Yok', r.btPick ? 'Var' : 'Yok')}</td><td class="c num">${r.top[0]}-${r.top[1]}${r.ex ? ' ✓' : ''}</td><td class="l"><span class="tag ${r.live ? 'good' : ''}">${r.live ? 'Yayınlanan' : 'Geriye dönük'}</span></td></tr>`).join('');
+  app.innerHTML = `<div class="stack"><span class="eyebrow">${esc(D.season)} sezonu · ${n} maç</span><h1>Tahmin karnesi</h1></div>
+    <section class="panel stack"><div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
+      <p class="sub">${liveN ? `${liveN} maçta, maç başlamadan önce sitede yayınlanan tahmin kullanıldı; bu kayıtlar sonradan değiştirilmez. ` : ''}${n - liveN ? `${n - liveN} maçta tahmin "geriye dönük": bugünkü model, yalnızca o maçın tarihinden önceki veriyle çalıştırıldı. Bu maçlar site kurulmadan önce oynandığı için o gün yayınlanmış bir tahmin yok.` : ''} Bundan sonra her maçın tahmini, başlamasına 2 saatten az kala kaydedilir.</p></section>
+    <div class="grid2" style="align-items:start">
+      <div class="stack" style="gap:18px"><section class="panel"><h2>Güven düzeyine göre</h2><div class="scroll"><table><thead><tr><th class="l">Favori olasılığı</th><th>Maç</th><th>Tahmin</th><th>Gerçek</th><th>Tutan</th></tr></thead><tbody>${buckets}</tbody></table></div><p class="sub" style="margin-top:8px">"Tahmin" favoriye verilen ortalama olasılık, "gerçek" favorinin kazanma oranıdır. Model iyi ayarlıysa ikisi birbirine yakın olur.</p></section>
+      <section class="panel"><h2>Haftalara göre</h2><div class="scroll"><table><thead><tr><th class="l">Hafta</th><th>Maç</th><th>Maç sonucu</th><th>2,5 alt/üst</th><th>Karşılıklı gol</th><th>Tam skor</th></tr></thead><tbody>${wkRows}</tbody></table></div></section></div>
+      <section class="panel"><h2>Takımlara göre</h2><div class="scroll"><table><thead><tr><th class="l">Takım</th><th>Maç</th><th>Sonucu tutan</th></tr></thead><tbody>${byTeam.map(x => `<tr><td class="l">${tlink(x.id)}</td><td>${x.n}</td><td>${x.h}/${x.n}<span class="cellbar"><i style="width:${x.h / x.n * 100}%"></i></span></td></tr>`).join('')}</tbody></table></div></section>
+    </div>
+    <section class="panel"><h2>Maç maç</h2><div class="scroll"><table><thead><tr><th class="l">Tarih</th><th class="l">Ev sahibi</th><th class="c">Skor</th><th class="l">Deplasman</th><th>Ev · Ber. · Dep.</th><th class="l">Tahmin</th><th class="c">Sonuç</th><th class="c">2,5 gol</th><th class="c">Karşılıklı gol</th><th class="c">Skor tahmini</th><th class="l">Kaynak</th></tr></thead><tbody>${list}</tbody></table></div></section>`;
+}
+
 function viewModel() {
   const M = D.model, b = M.backtest, P = M.params;
   app.innerHTML = `<div class="stack"><span class="eyebrow">Yöntem</span><h1>Tahminler nasıl hesaplanıyor?</h1></div>
@@ -716,6 +752,7 @@ function route() {
   else if (h === 'lig') { nav = 'lig'; viewLeague(); }
   else if (h === 'takimlar') { nav = 'takimlar'; viewTeams(); }
   else if (h.startsWith('takim-')) { nav = 'takimlar'; viewTeam(h.slice(6)); }
+  else if (h === 'karne') { nav = 'karne'; viewKarne(); }
   else if (h === 'model') { nav = 'model'; viewModel(); }
   else viewMatches();
   document.querySelectorAll('.nav a').forEach(a => a.dataset.nav === nav ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));

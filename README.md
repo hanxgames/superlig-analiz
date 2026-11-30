@@ -15,7 +15,7 @@ Node 22 ve `curl` dışında bağımlılık yoktur.
 
 ## Otomatik güncelleme
 
-`.github/workflows/yayinla.yml` üç saatte bir (ve `main` dalına her gönderimde) veriyi yeniden çeker,
+`.github/workflows/yayinla.yml` saatte bir (ve `main` dalına her gönderimde) veriyi yeniden çeker,
 modeli çalıştırır ve GitHub Pages'e yayınlar. Elle tetiklemek için: Actions → "Veriyi güncelle ve yayınla" → Run workflow.
 
 Kurulum için depo ayarlarında **Settings → Pages → Source: GitHub Actions** seçilmelidir.
@@ -42,6 +42,13 @@ Ayrıntılar sitedeki **Model** sayfasında.
 Sezon değiştiğinde güncel sezon ESPN'den otomatik okunur. İş akışı ayda bir küçük bir zaman damgası göndererek
 GitHub'ın hareketsiz depolarda zamanlamayı durdurmasını önler. Bir çalıştırma hata verirse önceki yayın olduğu gibi kalır
 ve GitHub hesap sahibine e-posta gönderir.
+
+## Tahmin arşivi ve karne
+
+Başlamasına 2 saatten az kalan her maçın o anda sitede görünen tahmini `arsiv/tahminler.json` dosyasına bir kez yazılır
+ve iş akışı tarafından depoya işlenir; kayıt sonradan değiştirilmez. Sitedeki **Karne** sayfası oynanan maçlarda bu
+yayınlanmış tahmini kullanır. Arşivde kaydı olmayan (site kurulmadan önce oynanmış ya da çalıştırma kaçırılmış) maçlarda
+bugünkü modelin yalnızca o tarihten önceki veriyle ürettiği "geriye dönük" tahmin gösterilir ve öyle etiketlenir.
 
 ## Giriş kilidi (isteğe bağlı)
 

@@ -5,8 +5,8 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # 3 saatte bir (UTC); Türkiye saatiyle 00:17, 03:17, 06:17 ... 21:17
-    - cron: '17 */3 * * *'
+    # Saatte bir (her saatin 7. dakikası). GitHub yoğunken çalıştırmayı geciktirebilir.
+    - cron: '7 * * * *'
 
 permissions:
   contents: write
@@ -36,6 +36,17 @@ jobs:
         run: node scripts/fetch.mjs --fresh
       - name: Modeli çalıştır
         run: node scripts/build.mjs
+      # Maç öncesi yayınlanan tahminler kalıcı olsun diye depoya işlenir (karne sayfası bunu kullanır)
+      - name: Tahmin arşivini kaydet
+        run: |
+          if [ -n "$(git status --porcelain arsiv)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add arsiv
+            git commit -m "Tahmin arşivi: maç öncesi tahmin kaydedildi"
+            git pull --rebase origin main || true
+            git push origin HEAD:main || echo "arşiv gönderilemedi; bir sonraki çalıştırmada yeniden denenecek"
+          fi
       - name: Sayfayı paketle
         run: node scripts/pages.mjs
         env:
