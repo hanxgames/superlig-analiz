@@ -354,7 +354,7 @@ function evaluate(P, rho = -0.05, collect = null) {
   return R;
 }
 const BASE_P = { xi: 0.005, wx: 0.6, sd: 0.6, wElo: 0, phi: 0.06, venue: 0, np: 0, gk: 0, fin: 0, rest: 0, sharp: 1, K: 4, pa: 0.85, pd: 1.15, mv: 0, wm: 0 };
-if (process.env.DENEY) { const { runExperiments } = await import('./deney.mjs'); runExperiments({ evaluate, BASE_P, btMatches, VALID_FROM, outcome }); process.exit(0); }
+if (process.env.DENEY) { const X = await import('./deney.mjs'); if (process.env.DENEY === 'skor') X.runScoreExperiments({ evaluate, BASE_P, VALID_FROM, MAXG, pois }); else X.runExperiments({ evaluate, BASE_P, btMatches, VALID_FROM, outcome }); process.exit(0); }
 // Üretim ayarı: deneylerde (scripts/deney.mjs) kazanç veren eksenlerde küçük bir ızgara; diğer faktörler kapalı kalır
 let best = null; const gridLog = [];
 for (const wx of [0.6, 0.8]) for (const phi of [0.06, 0.12]) for (const mv of [0.15, 0.2, 0.25]) {
