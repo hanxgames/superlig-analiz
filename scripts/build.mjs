@@ -749,14 +749,15 @@ const FIX = fixtures.map(f => {
 });
 
 // ───────────────────────── Tahmin arşivi ─────────────────────────
-// Başlamasına 2 saatten az kalan her maçın o anda sitede görünen tahmini (bilinen eksikler dahil) bir kez kaydedilir ve
-// sonradan değiştirilmez. Karne sayfası, model sonradan değişse bile maçtan önce yayınlanan tahmini bu dosyadan okur.
+// Başlamasına 3 saatten az kalan her maçın o anda sitede görünen tahmini (bilinen eksikler dahil) kaydedilir; maç başlayana
+// kadar her çalıştırmada tazelenir, başladıktan sonra değişmez. Karne sayfası, model sonradan değişse bile maçtan önce
+// yayınlanan son tahmini bu dosyadan okur.
 const ARCH_FILE = path.join(ROOT, 'arsiv/tahminler.json');
 let ARCH = {}; try { ARCH = JSON.parse(fs.readFileSync(ARCH_FILE, 'utf8')); } catch { /* arşiv henüz yok */ }
 {
   let added = 0;
   for (const f of FIX) {
-    const dt = Date.parse(f.d) - Date.now(); if (!(dt > 0 && dt < 2 * 3600e3) || ARCH[f.id]) continue;
+    const dt = Date.parse(f.d) - Date.now(); if (!(dt > 0 && dt < 3 * 3600e3)) continue;
     let [lh, la] = f.steps[f.steps.length - 1];
     if (f.info) {
       const eff = (tid, i) => { let a = 0, d = 0; for (const o of f.info.out[i]) { if (!o.p || (o.t === 'i' && /doubtful|back in training/i.test(o.ret || ''))) continue; const p = PLAYERS[tid].find(x => x.id === o.p); if (p) { a += p.ax; d += p.dx; } } return [Math.max(0.8, 1 - a), Math.min(1.15, 1 + d)]; };

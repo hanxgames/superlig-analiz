@@ -5,20 +5,44 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Saatte bir (her saatin 7. dakikası). GitHub yoğunken çalıştırmayı geciktirebilir.
-    - cron: '7 * * * *'
+    # GitHub zamanlanmış çalıştırmaları sık sık geciktirir, bazen hiç başlatmaz. Bu yüzden 20 dakikada bir denenir;
+    # son yayın 50 dakikadan yeniyse çalıştırma hiçbir şey yapmadan biter. Sonuç: yaklaşık saatte bir güncelleme.
+    - cron: '7,27,47 * * * *'
 
 permissions:
   contents: write
   pages: write
   id-token: write
+  deployments: read
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      calis: ${{ steps.k.outputs.calis }}
+    steps:
+      - name: Son yayından bu yana geçen süreye bak
+        id: k
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLAY: ${{ github.event_name }}
+        run: |
+          calis=true; son=""
+          if [ "$OLAY" = "schedule" ]; then
+            son=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=1" -q '.[0].created_at' 2>/dev/null || true)
+            if [ -n "$son" ] && [ $(( $(date +%s) - $(date -d "$son" +%s) )) -lt 3000 ]; then calis=false; fi
+          fi
+          echo "calis=$calis" >> "$GITHUB_OUTPUT"
+          echo "son yayın: ${son:-bakılmadı} · çalış: $calis"
+
   build:
+    needs: kontrol
+    if: needs.kontrol.outputs.calis == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
