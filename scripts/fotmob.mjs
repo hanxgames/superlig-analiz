@@ -96,22 +96,25 @@ export async function fetchFotmob({ RAW, FRESH, log }) {
   const listOf = d => (d?.fixtures?.allMatches || []).map(m => ({ id: String(m.id), round: +m.round || null, h: String(m.home.id), hn: m.home.name, a: String(m.away.id), an: m.away.name, utc: m.status?.utcTime, fin: !!m.status?.finished, canc: !!m.status?.cancelled }));
   const curL = await get(`${BASE}/leagues?id=${LEAGUE}`);
   if (!curL?.fixtures) { log('FotMob erişilemedi; zenginleştirme atlanıyor'); return null; }
-  const season = curL.details?.selectedSeason, seasons = curL.allAvailableSeasons || [], prevName = seasons[seasons.indexOf(season) + 1];
-  const cur = listOf(curL);
-  const prevFile = path.join(dir, `league_${(prevName || 'prev').replace('/', '-')}.json`);
-  let prev = [];
-  if (fs.existsSync(prevFile)) prev = JSON.parse(fs.readFileSync(prevFile, 'utf8'));
-  else if (prevName) { prev = listOf(await get(`${BASE}/leagues?id=${LEAGUE}&season=${encodeURIComponent(prevName)}`)); if (prev.length) fs.writeFileSync(prevFile, JSON.stringify(prev)); }
-  log('FotMob maç listesi', season, cur.length, prevName, prev.length);
+  // güncel sezon + geriye dönük 4 sezon (xG verisi 2022-23'ten itibaren var)
+  const season = curL.details?.selectedSeason, seasons = curL.allAvailableSeasons || [], i0 = Math.max(0, seasons.indexOf(season));
+  const cur = listOf(curL), hist = {};
+  for (const nm of seasons.slice(i0 + 1, i0 + 5)) {
+    const f = path.join(dir, `league_${nm.replace('/', '-')}.json`);
+    if (fs.existsSync(f)) hist[nm] = JSON.parse(fs.readFileSync(f, 'utf8'));
+    else { const l = listOf(await get(`${BASE}/leagues?id=${LEAGUE}&season=${encodeURIComponent(nm)}`)); if (l.length) { hist[nm] = l; if (l.every(m => m.fin || m.canc)) fs.writeFileSync(f, JSON.stringify(l)); } }
+  }
+  const prev = hist[seasons[i0 + 1]] || [];
+  log('FotMob maç listesi', season, cur.length, Object.entries(hist).map(([k, v]) => `${k}:${v.length}`).join(' '));
 
   const played = {}; let miss = 0, done = 0;
-  const fin = [...prev, ...cur].filter(m => m.fin);
+  const fin = [...Object.values(hist).flat(), ...cur].filter(m => m.fin);
   await pool(fin, 4, async m => {
     const f = path.join(dir, `m_${m.id}.json`); let s = null;
     if (fs.existsSync(f)) s = JSON.parse(fs.readFileSync(f, 'utf8'));
     else { s = slimPlayed(await get(`${BASE}/matchDetails?matchId=${m.id}`)); if (s && s.st.xg) fs.writeFileSync(f, JSON.stringify(s)); }
     if (s) played[m.id] = s; else miss++;
-    if (++done % 60 === 0) log('FotMob maç', done, '/', fin.length);
+    if (++done % 200 === 0) log('FotMob maç', done, '/', fin.length);
   });
   // yaklaşan maçlar: ilk oynanmamış iki hafta + her takımın sıradaki maçı
   const up = cur.filter(m => !m.fin && !m.canc).sort((x, y) => x.utc.localeCompare(y.utc));
@@ -122,5 +125,5 @@ export async function fetchFotmob({ RAW, FRESH, log }) {
   const teamIds = [...new Set(cur.flatMap(m => [m.h, m.a]))], teams = {};
   await pool(teamIds, 4, async id => { const s = slimTeam(await get(`${BASE}/teams?id=${id}`)); if (s) teams[id] = s; });
   log('FotMob tamam: maç', Object.keys(played).length, 'eksik', miss, 'yaklaşan', Object.keys(next).length, 'takım', Object.keys(teams).length);
-  return { season, cur, prev, played, next, teams };
+  return { season, cur, prev, hist, played, next, teams };
 }

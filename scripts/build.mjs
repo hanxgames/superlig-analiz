@@ -112,10 +112,11 @@ const E2F_TEAM = {}, F2E_TEAM = {};
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i').replace(/ø/g, 'o').replace(/đ/g, 'd').replace(/ł/g, 'l').replace(/ß/g, 'ss').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 let fmMatchOf = () => null;
 if (FM) {
-  const fmAll = [...FM.prev.map(m => ({ ...m, season: SEASON - 1 })), ...FM.cur.map(m => ({ ...m, season: SEASON }))];
+  const histOf = FM.hist || (FM.prev ? { [`${SEASON - 1}/${SEASON}`]: FM.prev } : {});
+  const fmAll = [...Object.entries(histOf).flatMap(([nm, l]) => l.map(m => ({ ...m, season: +nm.slice(0, 4) }))), ...FM.cur.map(m => ({ ...m, season: SEASON }))];
   const idx = new Map(); for (const m of fmAll) { const k = Math.round(Date.parse(m.utc) / 6e4); (idx.get(k) || idx.set(k, []).get(k)).push(m); }
   const votes = {};
-  for (const e of [...(B.past[SEASON - 1] || []), ...B.matches]) for (const m of idx.get(Math.round(Date.parse(e.date) / 6e4)) || []) {
+  for (const e of [...Object.values(B.past).flat(), ...B.matches]) for (const m of idx.get(Math.round(Date.parse(e.date) / 6e4)) || []) {
     (votes[e.home.id] ??= {})[m.h] = (votes[e.home.id][m.h] || 0) + 1; (votes[e.away.id] ??= {})[m.a] = (votes[e.away.id][m.a] || 0) + 1; }
   for (const [e, v] of Object.entries(votes)) { const best = Object.entries(v).sort((a, b) => b[1] - a[1])[0]; if (best && !F2E_TEAM[best[0]]) { E2F_TEAM[e] = best[0]; F2E_TEAM[best[0]] = e; } }
   const pairIdx = new Map(fmAll.map(m => [`${m.season}|${F2E_TEAM[m.h]}|${F2E_TEAM[m.a]}`, m]));
@@ -147,10 +148,50 @@ if (FM) for (const m of all) {
     Object.assign(s, { bc: g('bc'), bcm: g('bcm'), tib: g('tib'), xgot: g('xgot'), xgOpen: g('xgOpen'), xgSet: g('xgSet'), int: g('int'), dw: g('dw'), aw: g('aw'), awT: d.st.awT?.[i] ?? null, drb: g('drb'), sib: g('sib'), shx: d.shots?.[E2F_TEAM[id]] || null }); });
 }
 console.log('gerçek xG eşleşen maç', FM_N, 'skor uyuşmazlığı', FM_BAD);
+// Model alanları (maç düzeyi): x = xG, nx = penaltısız xG, pg = penaltı golü, xt = isabetli şut xG'si (xGOT)
+for (const m of all) {
+  const d = m.fm;
+  if (d?.st?.xg && d.st.xg[0] != null) {
+    const sh = [d.shots?.[d.h] || {}, d.shots?.[d.a] || {}], pn = sh.map(q => q.penN || 0);
+    m.x = [d.st.xg[0], d.st.xg[1]]; m.nx = d.st.npxg?.[0] != null ? [d.st.npxg[0], d.st.npxg[1]] : m.x.map((x, i) => Math.max(0, x - XG_PEN * pn[i]));
+    m.pg = sh.map(q => q.penG || 0); m.xt = d.st.xgot?.[0] != null ? [d.st.xgot[0], d.st.xgot[1]] : null;
+  } else if (m.s) { const q = [m.s[m.h], m.s[m.a]]; m.x = q.map(z => z.xg); m.nx = q.map(z => Math.max(0, z.xg - XG_PEN * z.pens)); m.pg = q.map(z => z.penSc); m.xt = null; }
+  else m.x = null;
+}
+console.log('xG verisi olan maç', all.filter(m => m.x).length, '/', all.length);
+// Kadro değeri: takımın son 5 maçtaki ilk 11 piyasa değerinin (log) ortalaması; maçtan önce bilinen bir büyüklük
+{
+  const last = {}; const side = (m, i) => { const v = m.fm?.lineup?.[i]?.xiValue; return v > 0 ? Math.log(v / 1e6) : null; };
+  const pre = id => { const a = last[id]; return a && a.length ? mean(a) : null; };
+  for (const m of all) { m.mvx = [side(m, 0), side(m, 1)]; m.mv = [pre(m.h), pre(m.a)]; [m.h, m.a].forEach((id, i) => { const v = side(m, i); if (v != null) { (last[id] ??= []).push(v); if (last[id].length > 5) last[id].shift(); } }); }
+  var MV_NOW = Object.fromEntries(Object.entries(last).map(([id, a]) => [id, a.length ? mean(a) : null]));
+}
+// Piyasa oranları → olasılık → beklenen gol (λ). Oran yoksa mk = null.
+const impProb = ml => ml < 0 ? -ml / (-ml + 100) : 100 / (ml + 100);
+function marketProbs(o) { const q = [impProb(o[0]), impProb(o[1]), impProb(o[2])], t = q[0] + q[1] + q[2]; return q.map(x => x / t); }
+function lambdaFromMarket(o, rho = -0.08) {
+  const p = marketProbs(o), f = (T, D) => outcome(Math.max(0.05, (T + D) / 2), Math.max(0.05, (T - D) / 2), rho);
+  const solveD = T => { let lo = -T + 0.1, hi = T - 0.1; for (let i = 0; i < 28; i++) { const mid = (lo + hi) / 2, r = f(T, mid); if (r.p1 - r.p2 < p[0] - p[2]) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+  const hasOU = o[3] != null && typeof o[4] === 'number' && typeof o[5] === 'number' && o[4] !== 0 && o[5] !== 0, pOver = hasOU ? impProb(o[4]) / (impProb(o[4]) + impProb(o[5])) : null;
+  let lo = 1.2, hi = 5.5;
+  for (let i = 0; i < 22; i++) { const T = (lo + hi) / 2, r = f(T, solveD(T)); let more;
+    if (hasOU) { let ov = 0; for (let x = 0; x <= MAXG; x++) for (let y = 0; y <= MAXG; y++) if (x + y > o[3]) ov += r.m[x][y]; more = ov < pOver; } else more = r.px > p[1];
+    if (more) lo = T; else hi = T; }
+  const T = (lo + hi) / 2, D = solveD(T); return [Math.max(0.05, (T + D) / 2), Math.max(0.05, (T - D) / 2)];
+}
+const ODDS = B.odds || {};
+for (const m of all) m.mk = ODDS[m.id] ? lambdaFromMarket(ODDS[m.id]) : null;
+console.log('piyasa oranı olan maç', all.filter(m => m.mk).length, '/', all.length);
+// Dinlenme: sezon → takım → tüm kulvarlardaki maç zamanları (hazırlık maçları hariç)
+const REST = {};
+for (const [y, v] of Object.entries(B.restPast || {})) { REST[y] = {}; for (const [id, arr] of Object.entries(v)) REST[y][id] = arr.map(x => x[0]); }
+REST[SEASON] = {}; for (const [id, evs] of Object.entries(B.allComp || {})) REST[SEASON][id] = evs.filter(e => !/Friendly/.test(e.league || '')).map(e => Date.parse(e.date)).sort((a, b) => a - b);
+const restOf = (season, id, t) => { const arr = REST[season]?.[id]; if (!arr) return null; let prev = null; for (const x of arr) { if (x < t - 3600e3) prev = x; else break; } return prev == null ? null : (t - prev) / DAY; };
 console.log('xG katsayıları', XG);
 
 // ───────────────────────── Elo ─────────────────────────
 const ELO = { K: 22, H: 65, carry: 0.8, entry: 1410 };
+const FIRST_SEASON = all[0].season;
 function eloExpected(rh, ra) { return 1 / (1 + 10 ** (-(rh + ELO.H - ra) / 400)); }
 function eloUpdate(elo, m) {
   const rh = elo[m.h], ra = elo[m.a], e = eloExpected(rh, ra), sc = m.hg > m.ag ? 1 : m.hg === m.ag ? 0.5 : 0, gd = Math.abs(m.hg - m.ag);
@@ -159,7 +200,7 @@ function eloUpdate(elo, m) {
 }
 function eloSeasonStart(elo, season, teamsIn) {
   for (const id of Object.keys(elo)) elo[id] = 1500 + ELO.carry * (elo[id] - 1500);
-  for (const id of teamsIn) if (elo[id] == null) elo[id] = season === 2023 ? 1500 : ELO.entry;
+  for (const id of teamsIn) if (elo[id] == null) elo[id] = season === FIRST_SEASON ? 1500 : ELO.entry;
 }
 const seasonTeams = {};
 for (const m of all) { (seasonTeams[m.season] ??= new Set()).add(m.h).add(m.a); }
@@ -170,7 +211,7 @@ let ELO_SLOPE = 0.55;
   const elo = {}; let sxy = 0, sxx = 0, curS = null;
   for (const m of all) {
     if (m.season !== curS) { curS = m.season; eloSeasonStart(elo, curS, seasonTeams[curS]); }
-    if (m.season === 2024) { const x = (elo[m.h] + ELO.H - elo[m.a]) / 100; sxy += x * (m.hg - m.ag); sxx += x * x; }
+    if (m.season === FIRST_SEASON + 1) { const x = (elo[m.h] + ELO.H - elo[m.a]) / 100; sxy += x * (m.hg - m.ag); sxx += x * x; }
     eloUpdate(elo, m);
   }
   if (sxx > 0) ELO_SLOPE = sxy / sxx;
@@ -178,31 +219,39 @@ let ELO_SLOPE = 0.55;
 console.log('Elo eğimi (gol/100 puan)', r3(ELO_SLOPE));
 
 // ───────────────────────── Dixon–Coles tipi Poisson reytingleri ─────────────────────────
-function fitDC(train, tNow, P, promoted) {
+// P: xi (günlük unutma), sd (sezon indirimi), wx (xG payı), np (penaltısız hedef), K (büzme), pa/pd (yeni yükselen önseli)
+function fitDC(train, tNow, P, promoted, init = null) {
   const ids = new Set(); for (const m of train) { ids.add(m.h); ids.add(m.a); }
-  const A = {}, D = {}; for (const id of ids) { A[id] = 1; D[id] = 1; }
+  const A = {}, D = {}; for (const id of ids) { A[id] = init?.A[id] ?? 1; D[id] = init?.D[id] ?? 1; }
+  let pw = 0, pH = 0, pA = 0; const gkN = {}, gkD = {}, fiN = {}, fiD = {};
   const rows = train.map(m => {
-    const w = Math.exp(-P.xi * (tNow - m.t) / DAY) * (P.sd ** Math.max(0, P.season - m.season));
-    const bh = m.s ? (1 - P.wx) * m.hg + P.wx * m.s[m.h].xg : m.hg, ba = m.s ? (1 - P.wx) * m.ag + P.wx * m.s[m.a].xg : m.ag;
+    const w = Math.exp(-P.xi * (tNow - m.t) / DAY) * (P.sd ** Math.max(0, P.season - m.season)); let bh = m.hg, ba = m.ag;
+    if (m.x) {
+      if (P.np) { bh = (1 - P.wx) * (m.hg - m.pg[0]) + P.wx * m.nx[0]; ba = (1 - P.wx) * (m.ag - m.pg[1]) + P.wx * m.nx[1]; pw += w; pH += w * m.pg[0]; pA += w * m.pg[1]; }
+      else { bh = (1 - P.wx) * m.hg + P.wx * m.x[0]; ba = (1 - P.wx) * m.ag + P.wx * m.x[1]; }
+      fiN[m.h] = (fiN[m.h] || 0) + w * (m.hg - m.x[0]); fiD[m.h] = (fiD[m.h] || 0) + w; fiN[m.a] = (fiN[m.a] || 0) + w * (m.ag - m.x[1]); fiD[m.a] = (fiD[m.a] || 0) + w;
+      if (m.xt) { gkN[m.h] = (gkN[m.h] || 0) + w * (m.xt[1] - m.ag); gkD[m.h] = (gkD[m.h] || 0) + w; gkN[m.a] = (gkN[m.a] || 0) + w * (m.xt[0] - m.hg); gkD[m.a] = (gkD[m.a] || 0) + w; }
+    }
     return { h: m.h, a: m.a, w, bh, ba };
   });
-  let gamma = 1.25, c = 1.2; const K = 4;
-  for (let it = 0; it < 40; it++) {
+  let gamma = init?.gamma ?? 1.25, c = init?.c ?? 1.2; const K = P.K ?? 4, pa = P.pa ?? 0.85, pd = P.pd ?? 1.15;
+  for (let it = 0, n = init ? 10 : 40; it < n; it++) {
     // sıralı (Gauss–Seidel) güncelleme: önce hücum, sonra savunma, sonra saha avantajı ve taban
     const nA = {}, dA = {}, nD = {}, dD = {};
-    for (const id of ids) { const pr = promoted.has(id); nA[id] = K * (pr ? 0.85 : 1); dA[id] = K; nD[id] = K * (pr ? 1.15 : 1); dD[id] = K; }
+    for (const id of ids) { const pr = promoted.has(id); nA[id] = K * (pr ? pa : 1); dA[id] = K; nD[id] = K * (pr ? pd : 1); dD[id] = K; }
     for (const r of rows) { nA[r.h] += r.w * r.bh; dA[r.h] += r.w * c * gamma * D[r.a]; nA[r.a] += r.w * r.ba; dA[r.a] += r.w * c * D[r.h]; }
     for (const id of ids) A[id] = nA[id] / dA[id];
     for (const r of rows) { nD[r.a] += r.w * r.bh; dD[r.a] += r.w * c * gamma * A[r.h]; nD[r.h] += r.w * r.ba; dD[r.h] += r.w * c * A[r.a]; }
     for (const id of ids) D[id] = nD[id] / dD[id];
-    let la = 0, ld = 0, n = 0; for (const id of ids) { la += Math.log(A[id]); ld += Math.log(D[id]); n++; }
-    const ga = Math.exp(la / n), gd = Math.exp(ld / n);
+    let la = 0, ld = 0, k = 0; for (const id of ids) { la += Math.log(A[id]); ld += Math.log(D[id]); k++; }
+    const ga = Math.exp(la / k), gd = Math.exp(ld / k);
     for (const id of ids) { A[id] /= ga; D[id] /= gd; }
     let ng = 0, dg = 0, nc = 0, dc = 0;
     for (const r of rows) { ng += r.w * r.bh; dg += r.w * A[r.h] * D[r.a]; nc += r.w * r.ba; dc += r.w * A[r.a] * D[r.h]; }
     c = nc / dc; gamma = (ng / dg) / c;
   }
-  return { A, D, gamma, c };
+  const KS = 6, gk = {}, fin = {}; for (const id of ids) { gk[id] = (gkN[id] || 0) / ((gkD[id] || 0) + KS); fin[id] = (fiN[id] || 0) / ((fiD[id] || 0) + KS); }
+  return { A, D, gamma, c, pen: P.np && pw ? [pH / pw, pA / pw] : [0, 0], gk, fin };
 }
 
 // son maç listeleri (form, saha karakteri)
@@ -214,10 +263,10 @@ function formResid(dc, hist, id, P, season) {
   let att = 0, def = 0, ws = 0;
   ms.forEach((m, i) => {
     const home = m.h === id, opp = home ? m.a : m.h; if (!dc.A[opp] || !dc.A[id]) return;
-    const muF = home ? dc.c * dc.gamma * dc.A[id] * dc.D[opp] : dc.c * dc.A[id] * dc.D[opp];
-    const muA = home ? dc.c * dc.A[opp] * dc.D[id] : dc.c * dc.gamma * dc.A[opp] * dc.D[id];
+    const muF = (home ? dc.c * dc.gamma * dc.A[id] * dc.D[opp] : dc.c * dc.A[id] * dc.D[opp]) + dc.pen[home ? 0 : 1];
+    const muA = (home ? dc.c * dc.A[opp] * dc.D[id] : dc.c * dc.gamma * dc.A[opp] * dc.D[id]) + dc.pen[home ? 1 : 0];
     const gf = home ? m.hg : m.ag, ga = home ? m.ag : m.hg;
-    const bf = m.s ? 0.5 * gf + 0.5 * m.s[id].xg : gf, ba = m.s ? 0.5 * ga + 0.5 * m.s[opp].xg : ga;
+    const bf = m.x ? 0.5 * gf + 0.5 * m.x[home ? 0 : 1] : gf, ba = m.x ? 0.5 * ga + 0.5 * m.x[home ? 1 : 0] : ga;
     att += FORM_W[i] * (bf - muF); def += FORM_W[i] * (ba - muA); ws += FORM_W[i];
   });
   return { att: att / ws, def: def / ws };
@@ -236,27 +285,37 @@ function venueChar(dc, hist, id, home, tNow) {
   return { att: nf / df, def: na / da };
 }
 
-// Temel tahmin: adım adım λ (faktör şelalesi için her adım saklanır)
-function predictSteps(S, h, a, P, tNow) {
-  const { dc, elo, hist } = S; const steps = [];
-  const Ah = dc.A[h] ?? 0.85, Dh = dc.D[h] ?? 1.15, Aa = dc.A[a] ?? 0.85, Da = dc.D[a] ?? 1.15;
-  const base = dc.c * Math.sqrt(dc.gamma);
-  steps.push([base, base]);
-  let lh = base * Ah * Da, la = base * Aa * Dh; steps.push([lh, la]);
-  lh *= Math.sqrt(dc.gamma); la /= Math.sqrt(dc.gamma); steps.push([lh, la]);
-  { const T = lh + la, D0 = lh - la, De = ELO_SLOPE * ((elo[h] ?? ELO.entry) + ELO.H - (elo[a] ?? ELO.entry)) / 100, D1 = (1 - P.wElo) * D0 + P.wElo * De;
-    lh = Math.max(0.2, (T + D1) / 2); la = Math.max(0.2, (T - D1) / 2); steps.push([lh, la]); }
-  { const fh = formResid(dc, hist, h, P, P.season), fa = formResid(dc, hist, a, P, P.season);
-    lh *= Math.exp(P.phi * clamp(fh.att + fa.def, -2, 2)); la *= Math.exp(P.phi * clamp(fa.att + fh.def, -2, 2)); steps.push([lh, la]); }
+// Temel tahmin: adım adım λ (faktör şelalesi için her adım saklanır). Adımlar STEP_KEYS sırasındadır.
+const STEP_KEYS = ['base', 'rating', 'home', 'value', 'elo', 'form', 'venue', 'rest', 'calib', 'market'];
+const STEP_LABEL = { base: 'Lig ortalaması', rating: 'Hücum–savunma gücü', home: 'Saha avantajı', value: 'Kadro değeri', elo: 'Elo düzeltmesi', form: 'Form (son 5 maç)', venue: 'Takıma özgü saha etkisi', rest: 'Dinlenme ve takvim', calib: 'Kalibrasyon', market: 'Piyasa oranı' };
+const restMul = (d, r) => d == null || !r ? [1, 1] : d < 3.5 ? [1 - r, 1 + r] : d < 4.5 ? [1 - r / 2, 1 + r / 2] : [1, 1];
+function predictSteps(S, h, a, P, tNow, ctx = {}) {
+  const { dc, elo, hist } = S; const steps = [], [pH, pA] = dc.pen, rec = () => steps.push([lh + pH, la + pA]);
+  const Ah = dc.A[h] ?? (P.pa ?? 0.85), Dh = dc.D[h] ?? (P.pd ?? 1.15), Aa = dc.A[a] ?? (P.pa ?? 0.85), Da = dc.D[a] ?? (P.pd ?? 1.15);
+  const base = dc.c * Math.sqrt(dc.gamma), G = 1.4; let lh = base, la = base; rec();
+  // hücum–savunma gücü (+ isteğe bağlı bitiricilik ve kaleci düzeltmesi)
+  lh = base * Ah * Da * Math.exp(((P.fin || 0) * (dc.fin[h] || 0) - (P.gk || 0) * (dc.gk[a] || 0)) / G);
+  la = base * Aa * Dh * Math.exp(((P.fin || 0) * (dc.fin[a] || 0) - (P.gk || 0) * (dc.gk[h] || 0)) / G); rec();
+  lh *= Math.sqrt(dc.gamma); la /= Math.sqrt(dc.gamma); rec();
+  { const q = P.mvx && ctx.mvx && ctx.mvx[0] != null && ctx.mvx[1] != null && ctx.mv && ctx.mv[0] != null && ctx.mv[1] != null ? [0, 1].map(i => (1 - P.mvx) * ctx.mv[i] + P.mvx * ctx.mvx[i]) : ctx.mv;
+    if (P.mv && q && q[0] != null && q[1] != null) { const k = Math.exp(P.mv * clamp(q[0] - q[1], -3, 3) / 2); lh *= k; la /= k; } } rec();
+  if (P.wElo) { const T = lh + la, D0 = lh - la, De = ELO_SLOPE * ((elo[h] ?? ELO.entry) + ELO.H - (elo[a] ?? ELO.entry)) / 100, D1 = (1 - P.wElo) * D0 + P.wElo * De;
+    lh = Math.max(0.2, (T + D1) / 2); la = Math.max(0.2, (T - D1) / 2); } rec();
+  if (P.phi) { const fh = formResid(dc, hist, h, P, P.season), fa = formResid(dc, hist, a, P, P.season);
+    lh *= Math.exp(P.phi * clamp(fh.att + fa.def, -2, 2)); la *= Math.exp(P.phi * clamp(fa.att + fh.def, -2, 2)); } rec();
   if (P.venue) { const vh = venueChar(dc, hist, h, true, tNow), va = venueChar(dc, hist, a, false, tNow);
-    lh *= vh.att * va.def; la *= va.att * vh.def; }
-  steps.push([lh, la]);
+    lh *= vh.att * va.def; la *= va.att * vh.def; } rec();
+  if (P.rest && ctx.rest) { const mh = restMul(ctx.rest[0], P.rest), ma = restMul(ctx.rest[1], P.rest); lh *= mh[0] * ma[1]; la *= ma[0] * mh[1]; } rec();
+  if (P.sharp && P.sharp !== 1) { const T = lh + la + pH + pA, D1 = P.sharp * (lh + pH - la - pA); lh = Math.max(0.15, (T + D1) / 2 - pH); la = Math.max(0.15, (T - D1) / 2 - pA); } rec();
+  if (P.wm && ctx.mk) { lh = (1 - P.wm) * (lh + pH) + P.wm * ctx.mk[0] - pH; la = (1 - P.wm) * (la + pA) + P.wm * ctx.mk[1] - pA; } rec();
   return steps;
 }
 
 // ───────────────────────── Geriye dönük test (walk-forward) + parametre seçimi ─────────────────────────
-const BT_START = all.filter(m => m.season === 2025)[63]?.t ?? 0; // 2025-26'nın 8. haftasından itibaren
+// İlk sezon ısınma; test ikinci sezonun 7. haftasından başlar. Ayar = eski sezonlar, doğrulama = son iki sezon.
+const BT_START = all.filter(m => m.season === FIRST_SEASON + 1)[60]?.t ?? all.filter(m => m.season === SEASON - 1)[60]?.t ?? 0;
 const btMatches = all.filter(m => m.t >= BT_START);
+const VALID_FROM = SEASON - 1;
 const promotedOf = season => { const prev = seasonTeams[season - 1] || new Set(); return new Set([...seasonTeams[season]].filter(id => !prev.has(id))); };
 function eloTimeline() { // her maç öncesi Elo anlık görüntüsü
   const elo = {}, snap = new Map(); let curS = null;
@@ -266,56 +325,59 @@ function eloTimeline() { // her maç öncesi Elo anlık görüntüsü
 }
 const ELO_TL = eloTimeline();
 const dayKey = t => Math.floor(t / DAY);
-function walk(fitP) { // (xi, wx, sd) başına her maç günü için DC uyumu
-  const fits = new Map();
-  let lastKey = null, dc = null;
+const fitKey = P => [P.xi, P.wx, P.sd, P.np || 0, P.K ?? 4, P.pa ?? 0.85, P.pd ?? 1.15].join('|');
+const FITS = new Map();
+function walk(fitP) { // uyum parametreleri başına her maç günü için DC uyumu (önceki günün çözümünden ısınarak)
+  const key = fitKey(fitP); if (FITS.has(key)) return FITS.get(key);
+  const fits = new Map(); let lastKey = null, dc = null, lastSeason = null;
   for (const m of btMatches) {
     const k = dayKey(m.t);
     if (k !== lastKey) {
       const train = all.filter(x => x.t < k * DAY && x.season >= m.season - 2);
-      dc = fitDC(train, m.t, { ...fitP, season: m.season }, promotedOf(m.season)); lastKey = k;
+      dc = fitDC(train, m.t, { ...fitP, season: m.season }, promotedOf(m.season), m.season === lastSeason ? dc : null); lastKey = k; lastSeason = m.season;
       fits.set(k, { dc, hist: teamHistory(train) });
     }
   }
-  return fits;
+  FITS.set(key, fits); return fits;
 }
-function evaluate(fits, P, rho = -0.05, collect = null) {
-  let rps = 0, ll = 0, br = 0, hit = 0, n = 0;
+function evaluate(P, rho = -0.05, collect = null) {
+  const fits = walk(P), acc = () => ({ rps: 0, ll: 0, brier: 0, acc: 0, n: 0 }), R = { all: acc(), tune: acc(), valid: acc() };
   for (const m of btMatches) {
     const f = fits.get(dayKey(m.t)), S = { dc: f.dc, hist: f.hist, elo: ELO_TL.snap.get(m.id) };
-    const st = predictSteps(S, m.h, m.a, { ...P, season: m.season }, m.t), [lh, la] = st[st.length - 1];
+    const st = predictSteps(S, m.h, m.a, { ...P, season: m.season }, m.t, { rest: P.rest ? [restOf(m.season, m.h, m.t), restOf(m.season, m.a, m.t)] : null, mv: m.mv, mvx: m.mvx, mk: m.mk }), [lh, la] = st[st.length - 1];
     const o = outcome(lh, la, rho), res = m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2, p = [o.p1, o.px, o.p2];
-    const c1 = p[0] - (res === 0 ? 1 : 0), c2 = p[0] + p[1] - (res <= 1 ? 1 : 0);
-    rps += (c1 * c1 + c2 * c2) / 2; ll -= Math.log(Math.max(p[res], 1e-9)); br += p.reduce((s, x, i) => s + (x - (i === res ? 1 : 0)) ** 2, 0);
-    if (p.indexOf(Math.max(...p)) === res) hit++; n++;
+    const c1 = p[0] - (res === 0 ? 1 : 0), c2 = p[0] + p[1] - (res <= 1 ? 1 : 0), hit = p.indexOf(Math.max(...p)) === res ? 1 : 0;
+    for (const g of [R.all, m.season >= VALID_FROM ? R.valid : R.tune]) { g.rps += (c1 * c1 + c2 * c2) / 2; g.ll -= Math.log(Math.max(p[res], 1e-9)); g.brier += p.reduce((q, x, i) => q + (x - (i === res ? 1 : 0)) ** 2, 0); g.acc += hit; g.n++; }
     if (collect) collect.push({ m, lh, la, o, res, p });
   }
-  return { rps: rps / n, ll: ll / n, brier: br / n, acc: hit / n, n };
+  for (const g of Object.values(R)) if (g.n) { g.rps /= g.n; g.ll /= g.n; g.brier /= g.n; g.acc /= g.n; }
+  return R;
 }
+const BASE_P = { xi: 0.005, wx: 0.6, sd: 0.6, wElo: 0, phi: 0.06, venue: 0, np: 0, gk: 0, fin: 0, rest: 0, sharp: 1, K: 4, pa: 0.85, pd: 1.15, mv: 0, wm: 0 };
+if (process.env.DENEY) { const { runExperiments } = await import('./deney.mjs'); runExperiments({ evaluate, BASE_P, btMatches, VALID_FROM, outcome }); process.exit(0); }
+// Üretim ayarı: deneylerde (scripts/deney.mjs) kazanç veren eksenlerde küçük bir ızgara; diğer faktörler kapalı kalır
 let best = null; const gridLog = [];
-for (const xi of [0.0015, 0.003, 0.005]) for (const wx of [0, 0.35, 0.6]) for (const sd of [0.6, 0.85]) {
-  const fits = walk({ xi, wx, sd });
-  for (const wElo of [0, 0.25, 0.5]) for (const phi of [0, 0.06]) for (const venue of [0, 1]) {
-    const P = { xi, wx, sd, wElo, phi, venue }, e = evaluate(fits, P);
-    gridLog.push({ ...P, rps: e.rps, acc: e.acc });
-    if (!best || e.rps < best.e.rps) best = { P, e, fits };
-  }
+for (const wx of [0.6, 0.8]) for (const phi of [0.06, 0.12]) for (const mv of [0.15, 0.2, 0.25]) {
+  const P = { ...BASE_P, wx, phi, mv }, e = evaluate(P).all;
+  gridLog.push({ wx, phi, mv, rps: e.rps, acc: e.acc });
+  if (!best || e.rps < best.e.rps) best = { P, e };
 }
-// Aşırı uyuma karşı: en iyi sonuca çok yakın (‰1) kombinasyonlar arasından en "ölçülü" olanı seç
 gridLog.sort((a, b) => a.rps - b.rps);
-console.log('en iyi 5 parametre seti', gridLog.slice(0, 5).map(g => JSON.stringify(g)).join('\n'));
+console.log('ızgara', gridLog.map(g => `wx ${g.wx} form ${g.phi} değer ${g.mv}: RPS ${g.rps.toFixed(4)} isabet %${(g.acc * 100).toFixed(1)}`).join('\n'));
+// RPS'si en iyiye çok yakın (0,0005 içinde) ayarlar istatistiksel olarak ayırt edilemez; bunlar arasından isabeti en yüksek olan seçilir
+{ const near = gridLog.filter(g => g.rps <= gridLog[0].rps + 0.0005).sort((a, b) => b.acc - a.acc || a.rps - b.rps)[0]; best = { P: { ...BASE_P, wx: near.wx, phi: near.phi, mv: near.mv } }; }
 const P = best.P;
 // rho: skor olabilirliğini maksimize et
 let RHO = -0.05;
 {
-  const col = []; evaluate(best.fits, P, 0, col); let bestLL = -Infinity;
+  const col = []; evaluate(P, 0, col); let bestLL = -Infinity;
   for (let rho = -0.18; rho <= 0.061; rho += 0.01) {
     let ll = 0; for (const c of col) { const m = scoreMatrix(c.lh, c.la, rho); ll += Math.log(Math.max(m[Math.min(c.m.hg, MAXG)][Math.min(c.m.ag, MAXG)], 1e-9)); }
     if (ll > bestLL) { bestLL = ll; RHO = Math.round(rho * 100) / 100; }
   }
 }
-const btCol = []; const btRes = evaluate(best.fits, P, RHO, btCol);
-console.log('seçilen', P, 'rho', RHO, 'RPS', r3(btRes.rps), 'isabet', r3(btRes.acc), 'n', btRes.n);
+const btCol = []; const btR = evaluate(P, RHO, btCol), btRes = btR.all;
+console.log('seçilen', P, 'rho', RHO, 'RPS', r3(btRes.rps), 'isabet', r3(btRes.acc), 'n', btRes.n, '| doğrulama (son iki sezon) RPS', r3(btR.valid.rps), 'isabet', r3(btR.valid.acc), 'n', btR.valid.n);
 // kıyas modelleri
 function baseline() {
   // lig frekansı tabanı (sabit olasılık) ve "hep ev sahibi"
@@ -332,7 +394,7 @@ const calib = [[0, .35], [.35, .45], [.45, .55], [.55, .65], [.65, 1.01]].map(([
 const btOU = mean(btCol.map(c => ((c.o.o25 > 0.5) === (c.m.hg + c.m.ag > 2)) ? 1 : 0));
 const btBTTS = mean(btCol.map(c => ((c.o.btts > 0.5) === (c.m.hg > 0 && c.m.ag > 0)) ? 1 : 0));
 const btScore = mean(btCol.map(c => { let bi = 0, bj = 0, bp = 0; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if (c.o.m[i][j] > bp) { bp = c.o.m[i][j]; bi = i; bj = j; } return bi === c.m.hg && bj === c.m.ag ? 1 : 0; }));
-const btBySeason = [2025, 2026].map(s => { const xs = btCol.filter(c => c.m.season === s); return { season: s, n: xs.length, acc: r3(mean(xs.map(c => c.p.indexOf(Math.max(...c.p)) === c.res ? 1 : 0))), rps: r3(mean(xs.map(c => { const c1 = c.p[0] - (c.res === 0 ? 1 : 0), c2 = c.p[0] + c.p[1] - (c.res <= 1 ? 1 : 0); return (c1 * c1 + c2 * c2) / 2; }))) }; });
+const btBySeason = [...new Set(btCol.map(c => c.m.season))].sort().map(s => { const xs = btCol.filter(c => c.m.season === s); return { season: s, n: xs.length, acc: r3(mean(xs.map(c => c.p.indexOf(Math.max(...c.p)) === c.res ? 1 : 0))), rps: r3(mean(xs.map(c => { const c1 = c.p[0] - (c.res === 0 ? 1 : 0), c2 = c.p[0] + c.p[1] - (c.res <= 1 ? 1 : 0); return (c1 * c1 + c2 * c2) / 2; }))) }; });
 const preById = new Map(btCol.map(c => [c.m.id, c]));
 
 // ───────────────────────── Güncel durum (tüm veriye uyum) ─────────────────────────
@@ -659,17 +721,14 @@ function restDays(id, t) {
   return { prev: prev ? { days: r1((t - prev.t) / DAY), comp: compName(prev.e.league), away: prev.e.away.id === id, opp: prev.e.home.id === id ? prev.e.away.name : prev.e.home.name } : null,
     next: next ? { days: r1((next.t - t) / DAY), comp: compName(next.e.league) } : null };
 }
-const restMult = r => { if (!r.prev) return [1, 1]; const d = r.prev.days; let a = 1, df = 1; if (d < 3.5) { a = 0.955; df = 1.045; } else if (d < 4.5) { a = 0.98; df = 1.02; }
-  if (r.prev.comp !== 'Süper Lig' && r.prev.away && d < 4.5) { a *= 0.99; df *= 1.01; }
-  if (r.next && r.next.comp !== 'Süper Lig' && r.next.days < 3.6) { a *= 0.985; df *= 1.01; } return [a, df]; };
 const shr = (team, lg, n, k = 5) => (team * n + lg * k) / (n + k);
+const STEPS_OUT = STEP_KEYS.filter(k => !(k === 'calib' && P.sharp === 1) && !(k === 'market' && !P.wm));
+const STEP_OFF = { value: !P.mv, elo: !P.wElo, form: !P.phi, venue: !P.venue, rest: !P.rest };
 const FIX = fixtures.map(f => {
-  const steps = predictSteps(STATE, f.h, f.a, PP, f.t); let [lh, la] = steps[steps.length - 1];
-  const rh = restDays(f.h, f.t), ra = restDays(f.a, f.t), mh = restMult(rh), ma = restMult(ra);
-  // dinlenme etkisi yalnızca yakın maçlarda (takvim belliyken) uygulanır
-  const near = f.t - NOW < 16 * DAY;
-  if (near) { lh *= mh[0] * ma[1]; la *= ma[0] * mh[1]; }
-  steps.push([lh, la]);
+  const near = f.t - NOW < 16 * DAY, rh = restDays(f.h, f.t), ra = restDays(f.a, f.t);
+  const full = predictSteps(STATE, f.h, f.a, PP, f.t, { rest: near && rh.prev && ra.prev ? [rh.prev.days, ra.prev.days] : null, mv: [MV_NOW[f.h] ?? null, MV_NOW[f.a] ?? null], mk: null });
+  const steps = STEPS_OUT.map(k => full[STEP_KEYS.indexOf(k)]);
+  const mkt = ODDS[f.id] ? marketProbs(ODDS[f.id]).map(r3) : null;
   const H = TEAMS[f.h], A = TEAMS[f.a], hn = H.home.mp || 0, an = A.away.mp || 0;
   const ex = (kFor, kAg, lgH, lgA) => {
     const lgAll = (lgH + lgA) / 2;
@@ -686,7 +745,7 @@ const FIX = fixtures.map(f => {
     if (nx.ref?.yc && nx.ref?.ycAvg && nx.ref.n) { const k = 1 + (nx.ref.n / (nx.ref.n + 10)) * (nx.ref.yc / nx.ref.ycAvg - 1); yc[0] = r1(yc[0] * k); yc[1] = r1(yc[1] * k); }
   }
   return { id: f.id, d: f.date, h: f.h, a: f.a, v: f.venue || TEAMS[f.h].venue, wk: WEEK[f.id], near: near ? 1 : 0,
-    steps: steps.map(s => [r3(s[0]), r3(s[1])]), rest: [rh, ra], ex: { co, sh, yc, poss: r1(poss) }, info };
+    steps: steps.map(s => [r3(s[0]), r3(s[1])]), rest: [rh, ra], ex: { co, sh, yc, poss: r1(poss) }, info, mkt };
 });
 
 // ───────────────────────── Sezon simülasyonu (Monte Carlo) ─────────────────────────
@@ -694,7 +753,7 @@ function rpois(l) { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= Mat
 const SIM = (() => {
   const N = 20000, idx = Object.fromEntries(TEAM_IDS.map((id, i) => [id, i])), n = TEAM_IDS.length;
   const base = TEAM_IDS.map(id => { const r = TABLE.find(x => x.id === id); return [r.pts, r.gf - r.ga, r.gf]; });
-  const fx = FIX.map(f => [idx[f.h], idx[f.a], f.steps[5][0], f.steps[5][1]]);
+  const fx = FIX.map(f => [idx[f.h], idx[f.a], f.steps[f.steps.length - 1][0], f.steps[f.steps.length - 1][1]]);
   const posCnt = TEAM_IDS.map(() => new Array(n).fill(0)), ptsAll = TEAM_IDS.map(() => []);
   for (let s = 0; s < N; s++) {
     const pts = base.map(b => b[0]), gd = base.map(b => b[1]), gf = base.map(b => b[2]);
@@ -726,9 +785,10 @@ const out = {
   generatedAt: new Date().toISOString(), dataAt: B.fetchedAt, season: `${SEASON}-${String(SEASON + 1).slice(2)}`,
   model: {
     rho: RHO, params: P, xg: { sot: r3(XG.sot), off: r3(XG.off), blk: r3(XG.blk), pen: XG_PEN, n: XG.n, real: FM_N }, fotmob: !!FM, elo: { ...ELO, slope: r3(ELO_SLOPE) }, gamma: r3(DC.gamma), c: r3(DC.c),
-    stepLabels: ['Lig ortalaması', 'Hücum–savunma gücü', 'Saha avantajı', 'Elo düzeltmesi', 'Form (son 5 maç)', 'İç saha / deplasman karakteri', 'Dinlenme ve takvim'],
-    backtest: { n: btRes.n, acc: r3(btRes.acc), rps: r3(btRes.rps), brier: r3(btRes.brier), logloss: r3(btRes.ll), baseRps: r3(BASE.rps), baseAcc: r3(BASE.acc), baseP: BASE.p.map(r3), calib, ou25: r3(btOU), btts: r3(btBTTS), exact: r3(btScore), bySeason: btBySeason, from: new Date(BT_START).toISOString().slice(0, 10), grid: gridLog.length },
-    counts: { matchesAll: all.length, withStats: all.filter(m => m.s).length, seasons: Object.keys(B.past).length + 1, players: sum(TEAM_IDS.map(id => PLAYERS[id].length)) },
+    stepLabels: STEPS_OUT.map(k => STEP_LABEL[k]), stepOff: STEPS_OUT.map(k => !!STEP_OFF[k]),
+    backtest: { n: btRes.n, acc: r3(btRes.acc), rps: r3(btRes.rps), brier: r3(btRes.brier), logloss: r3(btRes.ll), baseRps: r3(BASE.rps), baseAcc: r3(BASE.acc), baseP: BASE.p.map(r3), calib, ou25: r3(btOU), btts: r3(btBTTS), exact: r3(btScore), bySeason: btBySeason, from: new Date(BT_START).toISOString().slice(0, 10), grid: gridLog.length,
+      valid: { n: btR.valid.n, acc: r3(btR.valid.acc), rps: r3(btR.valid.rps), from: VALID_FROM }, market: (() => { const cs = btCol.filter(c => c.m.mk && c.m.season >= VALID_FROM); if (cs.length < 50) return null; let hm = 0, hk = 0; for (const c of cs) { const o = outcome(c.m.mk[0], c.m.mk[1], RHO), q = [o.p1, o.px, o.p2]; if (q.indexOf(Math.max(...q)) === c.res) hk++; if (c.p.indexOf(Math.max(...c.p)) === c.res) hm++; } return { n: cs.length, model: r3(hm / cs.length), market: r3(hk / cs.length) }; })() },
+    counts: { matchesAll: all.length, withXg: all.filter(m => m.x).length, withStats: all.filter(m => m.s).length, seasons: Object.keys(B.past).length + 1, players: sum(TEAM_IDS.map(id => PLAYERS[id].length)) },
   },
   league: LG, table: TABLE, teams: TEAMS, fixtures: FIX, played: PLAYED, h2h: H2H, sim: SIM,
 };

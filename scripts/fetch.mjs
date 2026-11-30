@@ -11,11 +11,12 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const RAW = path.join(ROOT, 'raw');
 const FRESH = process.argv.includes('--fresh');
 let SEASON = 2026;            // güncel sezon aşağıda ESPN'den okunur; bu değer yalnızca yedektir
-let PAST = [2025, 2024, 2023];
+let PAST = [2025, 2024, 2023, 2022];
 const SITE = 'https://site.api.espn.com/apis/site/v2/sports/soccer';
 const CORE = 'https://sports.core.api.espn.com/v2/sports/soccer/leagues/tur.1';
 
 fs.mkdirSync(path.join(RAW, 'sum'), { recursive: true });
+fs.mkdirSync(path.join(RAW, 'odds'), { recursive: true });
 
 async function get(url, tries = 4) {
   for (let i = 0; i < tries; i++) {
@@ -44,6 +45,14 @@ async function pool(items, n, fn) {
 }
 const num = v => { const x = parseFloat(v); return Number.isFinite(x) ? x : 0; };
 
+// Maç öncesi piyasa oranları (ESPN özetinden): [ev, beraberlik, deplasman, alt/üst çizgisi, üst oranı, alt oranı] — Amerikan oran biçimi
+function oddsOf(s) {
+  for (const o of [...(s?.odds || []), ...(s?.pickcenter || [])]) {
+    const h = o.homeTeamOdds?.moneyLine, d = o.drawOdds?.moneyLine, a = o.awayTeamOdds?.moneyLine;
+    if ([h, d, a].every(x => typeof x === 'number' && x !== 0)) return [h, d, a, o.overUnder ?? null, o.overOdds ?? null, o.underOdds ?? null];
+  }
+  return null;
+}
 // Maç özetini küçült: yalnızca modelin kullandığı alanlar
 function slimSummary(s) {
   if (!s || !s.header) return null;
@@ -94,7 +103,7 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 // 0) Güncel sezonu ESPN'den oku (yeni sezon başladığında elle değişiklik gerekmez)
 {
   const sb = await get(`${SITE}/tur.1/scoreboard`), y = sb?.leagues?.[0]?.season?.year;
-  if (Number.isInteger(y) && y >= SEASON) { SEASON = y; PAST = [y - 1, y - 2, y - 3]; }
+  if (Number.isInteger(y) && y >= SEASON) { SEASON = y; PAST = [y - 1, y - 2, y - 3, y - 4]; }
   log('sezon', SEASON);
 }
 
@@ -138,21 +147,24 @@ for (const { t, res, fix, allRes, allFix, roster } of cur) {
 }
 log('bu sezon maç', matches.size);
 
-// 3) Geçmiş sezon skorları
-const past = {};
+// 3) Geçmiş sezon skorları + tüm kulvarlardaki maç tarihleri (dinlenme süresi için)
+const past = {}, restPast = {};
 for (const y of PAST) {
   const lst = await cached(`teams_core_${y}.json`, `${CORE}/seasons/${y}/teams?limit=50`);
   const ids = (lst?.items || []).map(i => i.$ref.match(/teams\/(\d+)/)[1]);
-  const m = new Map();
+  const m = new Map(); restPast[y] = {};
   await pool(ids, 6, async id => {
     const d = await cached(`sched_${id}_${y}.json`, `${SITE}/tur.1/teams/${id}/schedule?season=${y}`);
     for (const e of d?.events || []) m.set(e.id, slimEvent(e));
+    const a = await cached(`all_${id}_${y}.json`, `${SITE}/all/teams/${id}/schedule?season=${y}`);
+    restPast[y][id] = (a?.events || []).filter(e => !/Friendly/.test(e.league?.abbreviation || e.league?.name || '') && e.competitions?.[0]?.status?.type?.name === 'STATUS_FULL_TIME').map(e => [Date.parse(e.date), /Super Lig/.test(e.league?.abbreviation || e.league?.name || '') ? 1 : 0]).sort((p, q) => p[0] - q[0]);
   });
   past[y] = [...m.values()].filter(e => e.status === 'STATUS_FULL_TIME').sort((a, b) => a.date.localeCompare(b.date));
   log('sezon', y, 'takım', ids.length, 'maç', past[y].length);
 }
 
 // 4) Maç özetleri (bu sezon + geçen sezon)
+const ODDS = {};
 const played = [...matches.values()].filter(e => e.status === 'STATUS_FULL_TIME');
 const need = [...played.map(e => e.id), ...past[PAST[0]].map(e => e.id)];
 let done = 0, miss = 0;
@@ -160,16 +172,28 @@ const sums = {};
 await pool(need, 8, async id => {
   const f = path.join(RAW, 'sum', `${id}.json`);
   let s = null;
-  if (fs.existsSync(f)) s = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const fo = path.join(RAW, 'odds', `${id}.json`);
+  if (fs.existsSync(f) && fs.existsSync(fo)) s = JSON.parse(fs.readFileSync(f, 'utf8'));
   else {
     const full = await get(`${SITE}/tur.1/summary?event=${id}`);
     s = slimSummary(full);
-    if (s && s.status === 'STATUS_FULL_TIME') fs.writeFileSync(f, JSON.stringify(s));
+    if (s && s.status === 'STATUS_FULL_TIME') { fs.writeFileSync(f, JSON.stringify(s)); fs.writeFileSync(fo, JSON.stringify(oddsOf(full))); }
   }
+  if (fs.existsSync(fo)) { const o = JSON.parse(fs.readFileSync(fo, 'utf8')); if (o) ODDS[id] = o; }
   if (s) sums[id] = s; else miss++;
   if (++done % 50 === 0) log('özet', done, '/', need.length);
 });
 log('özet tamam', Object.keys(sums).length, 'eksik', miss);
+// yalnızca oran: daha eski sezonların oynanmış maçları (kalıcı önbellek) ve önümüzdeki 12 günün maçları (her çalıştırmada yenilenir)
+{
+  // eski sezon oranları yalnızca deneyler için gerekir (--tum-oranlar); olağan çalıştırmada indirilmez
+  const old = process.argv.includes('--tum-oranlar') ? PAST.slice(1).flatMap(y => past[y].map(e => e.id)) : [], soon = [...matches.values()].filter(e => e.status !== 'STATUS_FULL_TIME' && Date.parse(e.date) - Date.now() < 12 * 86400000).map(e => e.id);
+  await pool(old, 8, async id => { const fo = path.join(RAW, 'odds', `${id}.json`); let o;
+    if (fs.existsSync(fo)) o = JSON.parse(fs.readFileSync(fo, 'utf8')); else { const full = await get(`${SITE}/tur.1/summary?event=${id}`); if (!full) return; o = oddsOf(full); fs.writeFileSync(fo, JSON.stringify(o)); }
+    if (o) ODDS[id] = o; });
+  await pool(soon, 6, async id => { const o = oddsOf(await get(`${SITE}/tur.1/summary?event=${id}`)); if (o) ODDS[id] = o; });
+  log('oran', Object.keys(ODDS).length, 'yaklaşan maçta', soon.filter(id => ODDS[id]).length, '/', soon.length);
+}
 
 // ikili dosya indirme (logolar); PNG imzası doğrulanır
 async function download(url, file) {
@@ -203,6 +227,6 @@ fs.mkdirSync(path.join(RAW, 'logos'), { recursive: true });
 
 fs.writeFileSync(path.join(RAW, 'bundle.json'), JSON.stringify({
   fetchedAt: new Date().toISOString(), season: SEASON, teams, matches: [...matches.values()].sort((a, b) => a.date.localeCompare(b.date)),
-  allComp, rosters, past, sums, table, fm,
+  allComp, rosters, past, restPast, sums, odds: ODDS, table, fm,
 }));
 log('bundle yazıldı', (fs.statSync(path.join(RAW, 'bundle.json')).size / 1e6).toFixed(1), 'MB');

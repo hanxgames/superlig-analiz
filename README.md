@@ -22,11 +22,20 @@ Kurulum için depo ayarlarında **Settings → Pages → Source: GitHub Actions*
 
 ## Model özeti
 
-- Zaman ağırlıklı Poisson (Dixon–Coles) hücum/savunma katsayıları; hedef değer gol ve xG karışımı
-- Elo reytingi, son 5 maç formu, dinlenme süresi ve Avrupa takvimi düzeltmeleri
+- Zaman ağırlıklı Poisson (Dixon–Coles) hücum/savunma katsayıları; hedef değer gol ve xG karışımı (5 sezon, xG verisi 2022-23'ten itibaren)
+- İlk 11 piyasa değeri farkı (son 5 maç ortalaması) ve son 5 maç formu düzeltmeleri
 - Skor matrisi üzerinden sonuç, gol sayısı ve karşılıklı gol olasılıkları
 - Oyuncu bazında gol payı; sakat ve cezalıların beklenen gole etkisi
 - 20.000 tekrarlı sezon simülasyonu ve yalnızca geçmiş veriyle yapılan geriye dönük test
+
+Bir faktör ancak geriye dönük testte hem eski sezonlarda hem son iki sezonda tahmini iyileştiriyorsa modele alınır.
+Denenip kapalı tutulanlar: takıma özgü saha avantajı, Elo harmanlaması, penaltısız xG, kaleci performansı, bitiricilik,
+dinlenme süresi, olasılık keskinleştirme, bahis oranlarıyla harmanlama. Deneyleri yeniden çalıştırmak için:
+
+```
+node scripts/fetch.mjs --tum-oranlar
+DENEY=1 node scripts/build.mjs
+```
 
 Ayrıntılar sitedeki **Model** sayfasında.
 

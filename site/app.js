@@ -211,13 +211,13 @@ function heat(o, pdf = false) {
   return `<div class="scroll"><div class="hm" role="img" aria-label="Skor olasılık matrisi">${h}</div></div>`;
 }
 function waterfall(fx, o) {
-  const st = fx.steps.map(s => [...s]); st.push([o.lh, o.la]); const labs = [...D.model.stepLabels, 'Cezalı / eksik oyuncular'];
+  const st = fx.steps.map(s => [...s]); st.push([o.lh, o.la]); const labs = [...D.model.stepLabels, 'Cezalı / eksik oyuncular'], off = D.model.stepOff || [];
   const deltas = st.map((s, i) => i ? (s[0] - s[1]) - (st[i - 1][0] - st[i - 1][1]) : 0), mx = Math.max(0.3, ...deltas.map(Math.abs));
   let h = `<div class="hd">Faktör</div><div class="hd n">Ev</div><div class="hd n">Dep</div><div class="hd">Gol farkına etkisi</div>`;
   st.forEach((s, i) => {
     const d = deltas[i], w = Math.abs(d) / mx * 36;
     h += `<div>${labs[i]}</div><div class="n">${nf(s[0])}</div><div class="n">${nf(s[1])}</div>
-      <div class="dv" title="${i ? sgn(d, 2) + ' gol' : 'başlangıç'}">${i && Math.abs(d) >= 0.005 ? `<i class="${d > 0 ? 'p' : 'n'}" style="width:${w}%"></i><span style="${d > 0 ? `left:calc(50% + ${w}% + 5px)` : `right:calc(50% + ${w}% + 5px)`}">${sgn(d, 2)}</span>` : ''}</div>`;
+      ${off[i] ? '<div class="mut" style="font-size:12px">Denendi; isabeti artırmadığı için kapalı</div>' : `<div class="dv" title="${i ? sgn(d, 2) + ' gol' : 'başlangıç'}">${i && Math.abs(d) >= 0.005 ? `<i class="${d > 0 ? 'p' : 'n'}" style="width:${w}%"></i><span style="${d > 0 ? `left:calc(50% + ${w}% + 5px)` : `right:calc(50% + ${w}% + 5px)`}">${sgn(d, 2)}</span>` : ''}</div>`}`;
   });
   return `<div class="scroll"><div class="wf" style="min-width:440px">${h}</div></div>`;
 }
@@ -305,6 +305,7 @@ function insights(fx, o) {
   }
   const k = [fx.h, fx.a].sort().join('-'), hh = (D.h2h[k] || []).slice(-6);
   if (hh.length >= 4) { let w = 0, l = 0; for (const [, h, hg, ag] of hh) { const f = h === fx.h ? hg : ag, a = h === fx.h ? ag : hg; if (f > a) w++; else if (f < a) l++; } if (Math.abs(w - l) >= 3) push(1.2, `Aralarındaki son ${hh.length} lig maçında ${esc((w > l ? H : A).name)} ${Math.max(w, l)} kez kazandı.`); }
+  if (fx.mkt) { const dh = o.p1 - fx.mkt[0], da = o.p2 - fx.mkt[2]; if (Math.max(Math.abs(dh), Math.abs(da)) >= 0.1) { const hSide = Math.abs(dh) >= Math.abs(da), X = hSide ? H : A, dd = hSide ? dh : da, mp = hSide ? fx.mkt[0] : fx.mkt[2], op = hSide ? o.p1 : o.p2; push(1.6, `Model ile bahis piyasası ayrışıyor: ${esc(X.name)} galibiyetine model ${pct(op)}, piyasa ${pct(mp)} veriyor. Model ${esc(X.name)} tarafını piyasadan ${dd > 0 ? 'daha güçlü' : 'daha zayıf'} görüyor.`); } }
   if (o.o25 >= 0.6) push(1.3, `Gollü maç profili: toplam gol beklentisi ${nf(o.lh + o.la)}; 2,5 gol üstü olasılığı ${pct(o.o25)}.`);
   if (o.o25 <= 0.42) push(1.3, `Az gollü maç profili: toplam gol beklentisi ${nf(o.lh + o.la)}; 2,5 gol altı olasılığı ${pct(1 - o.o25)}.`);
   return out.sort((a, b) => b.w - a.w);
@@ -325,6 +326,10 @@ function shareText(fx, o, ins) {
     `İstatistiksel model çıktısıdır, kesinlik taşımaz.`, `#SüperLig ${tag(H)} ${tag(A)}`].join('\n');
 }
 
+function marketRow(fx, o) {
+  if (!fx.mkt) return ''; const m = { p1: fx.mkt[0], px: fx.mkt[1], p2: fx.mkt[2] };
+  return `<div class="stack" style="gap:4px;margin-top:10px"><div class="row sub" style="justify-content:space-between"><span>Bahis piyasasının beklentisi (maç öncesi oranlardan, karşılaştırma için)</span><span class="num">${pct(m.p1)} · ${pct(m.px)} · ${pct(m.p2)}</span></div>${pbar(m)}</div>`;
+}
 function infoStrip(fx) {
   const I = fx.info; if (!I) return ''; const t = [];
   if (I.ref) t.push([esc(I.ref.name), `Hakem${I.ref.yc ? ` · maç başı ${nf(I.ref.yc)} sarı (lig ort. ${nf(I.ref.ycAvg)})` : ''}${I.ref.n ? ` · ${I.ref.n} maç, ${I.ref.pen ?? 0} penaltı, ${I.ref.rc ?? 0} kırmızı` : ''}`]);
@@ -347,7 +352,7 @@ function viewMatch(id) {
         <div class="c"><span class="eyebrow">Beklenen gol</span><span class="xg">${nf(o.lh)} – ${nf(o.la)}</span><span class="tag ${v.cls}">${v.label}${v.side !== 'x' && v.gap >= 0.08 ? ': ' + esc((v.side === 'h' ? H : A).name) : ''}</span><span class="sub">En olası skor <b class="num" style="font-size:1.15rem">${o.scores[0][0]}-${o.scores[0][1]}</b></span></div>
         <a class="t" href="#takim-${fx.a}">${badge(fx.a, 'lg')}<h1>${esc(A.name)}</h1><span class="sub">${A.pos}. sıra · ${A.all.pts} puan</span><span>${formPills(fx.a)}</span></a>
       </div>
-      <div>${plab(o).replace('plab"', 'plab" style="font-size:1.5rem"')}${pbar(o, 'tall')}<div style="margin-top:8px">${KEY}</div></div>
+      <div>${plab(o).replace('plab"', 'plab" style="font-size:1.5rem"')}${pbar(o, 'tall')}<div style="margin-top:8px">${KEY}</div>${marketRow(fx, o)}</div>
     </section>
 
     ${infoStrip(fx)}
@@ -482,26 +487,35 @@ function viewModel() {
   app.innerHTML = `<div class="stack"><span class="eyebrow">Yöntem</span><h1>Tahminler nasıl hesaplanıyor?</h1></div>
     <section class="panel"><div class="prose">
       <p>Her maç için iki sayı hesaplanır: ev sahibinin ve deplasman takımının beklenen golü (λ). Bu iki sayıdan olası her skorun olasılığı çıkar; galibiyet, beraberlik, gol sayısı ve diğer tüm yüzdeler bu skor tablosunun toplamlarıdır.</p>
-      <p>Veri: ${M.counts.seasons} sezondan ${n0(M.counts.matchesAll)} Süper Lig maçı (${n0(M.counts.withStats)} tanesi şut, pas, korner, kart gibi ayrıntılı istatistiklerle), ${n0(M.counts.players)} oyuncunun maç maç kayıtları, gol ve kart dakikaları, takımların tüm kulvarlardaki takvimi. Kaynaklar: ESPN (fikstür, sonuçlar, maç istatistikleri, kadrolar)${M.fotmob ? ' ve FotMob (xG, şut verisi, oyuncu reytingleri, sakat ve cezalılar, hakem, hava durumu, piyasa değeri)' : ''}.</p></div></section>
+      <p>Veri: ${M.counts.seasons} sezondan ${n0(M.counts.matchesAll)} Süper Lig maçı (${n0(M.counts.withXg ?? M.counts.withStats)} tanesinde şut konumuna dayalı xG, son iki sezonda ayrıca şut, pas, korner, kart gibi ayrıntılı istatistikler), ${n0(M.counts.players)} oyuncunun maç maç kayıtları, gol ve kart dakikaları, takımların tüm kulvarlardaki takvimi. Kaynaklar: ESPN (fikstür, sonuçlar, maç istatistikleri, kadrolar)${M.fotmob ? ' ve FotMob (xG, şut verisi, oyuncu reytingleri, sakat ve cezalılar, hakem, hava durumu, piyasa değeri)' : ''}.</p></div></section>
     <div class="grid2">
-      <section class="panel stack"><h2>1 · Beklenen gol (xG)</h2><p class="sub">${M.fotmob ? `${n0(M.xg.real)} maçta FotMob'un her şutun konumuna ve tipine dayanan xG değeri kullanılır. Bu verinin olmadığı maçlarda xG şut tiplerinden tahmin edilir:` : 'xG, şut tiplerinden tahmin edilir. Ölçek, toplam xG toplam gole eşit olacak şekilde veriden kalibre edildi.'}</p>
+      <section class="panel stack"><h2>1 · Beklenen gol (xG)</h2><p class="sub">${M.fotmob ? `${n0(M.counts.withXg ?? M.xg.real)} maçta FotMob'un her şutun konumuna ve tipine dayanan xG değeri kullanılır. Bu verinin olmadığı maçlarda xG şut tiplerinden tahmin edilir:` : 'xG, şut tiplerinden tahmin edilir. Ölçek, toplam xG toplam gole eşit olacak şekilde veriden kalibre edildi.'}</p>
         <div class="formula">xG = ${nf(M.xg.sot, 3)}·isabetli + ${nf(M.xg.off, 3)}·isabetsiz + ${nf(M.xg.blk, 3)}·bloke + ${nf(M.xg.pen, 2)}·penaltı</div></section>
       <section class="panel stack"><h2>2 · Hücum ve savunma gücü</h2><p class="sub">Her takımın hücum (α) ve savunma (β) katsayısı, zaman ağırlıklı Poisson olabilirliğiyle bulunur. Eski maçların ağırlığı günlük e^(−${nf(P.xi, 4)}·gün) ile azalır; önceki sezonlar ayrıca ${nf(P.sd, 2)} ile çarpılır. Hedef değer golün ve xG'nin karışımıdır (xG payı ${pct(P.wx)}).</p>
         <div class="formula">λ_ev  = c · γ · α_ev · β_dep        (γ = ${nf(M.gamma, 3)}, c = ${nf(M.c, 3)})
 λ_dep = c · α_dep · β_ev</div></section>
-      <section class="panel stack"><h2>3 · Elo düzeltmesi</h2><p class="sub">Dört sezonluk sonuçlarla işleyen Elo reytingi (K = ${M.elo.K}, saha avantajı ${M.elo.H} puan, farka göre çarpan) ayrı bir gol farkı beklentisi verir. ${P.wElo > 0 ? `Poisson farkıyla ${pct(P.wElo)} ağırlıkla harmanlanır.` : 'Geriye dönük testte tahmini iyileştirmediği için şu an ağırlığı sıfır; Elo yalnızca güç göstergesi olarak sunulur.'}</p>
-        <div class="formula">fark_Elo = ${nf(M.elo.slope, 3)} · (Elo_ev + ${M.elo.H} − Elo_dep) / 100
-fark = ${nf(1 - P.wElo, 2)}·fark_Poisson + ${nf(P.wElo, 2)}·fark_Elo</div></section>
-      <section class="panel stack"><h2>4 · Form, saha, takvim</h2><p class="sub">Son 5 maçta beklenene göre fazla ya da eksik üretim (ağırlıklar 0,30 → 0,10) λ'yı e^(${nf(P.phi, 2)}·sapma) kadar oynatır. ${P.venue ? 'Takıma özgü iç saha/deplasman sapması eklenir.' : 'Takıma özgü iç saha/deplasman sapması test edildi, tahmini iyileştirmediği için kapalı.'} Maçlar arası 4 günden az dinlenme ve Avrupa maçı yakınlığı küçük bir ceza getirir (hücum −%2 ile −%4,5).</p></section>
+      <section class="panel stack"><h2>3 · Kadro değeri</h2><p class="sub">Her takımın son 5 maçtaki ilk 11'inin piyasa değeri (o maç günündeki değerle) ortalanır. İki takımın değer farkı beklenen golü oynatır: değerli kadro, son maçlardaki istatistiklerin henüz göstermediği kaliteyi temsil eder. Geriye dönük testte en büyük kazancı bu faktör sağladı.</p>
+        <div class="formula">k = e^(${nf(P.mv, 2)} · (ln değer_ev − ln değer_dep) / 2)
+λ_ev ← λ_ev · k        λ_dep ← λ_dep / k</div></section>
+      <section class="panel stack"><h2>4 · Form</h2><p class="sub">Son 5 maçta beklenene göre fazla ya da eksik üretim (ağırlıklar 0,30 → 0,10) λ'yı e^(${nf(P.phi, 2)}·sapma) kadar oynatır.</p></section>
       <section class="panel stack"><h2>5 · Skor dağılımı</h2><p class="sub">Skor olasılıkları iki Poisson dağılımının çarpımıdır; 0-0, 1-0, 0-1 ve 1-1 skorları Dixon–Coles düzeltmesiyle (ρ = ${nf(M.rho, 2)}) ayarlanır.</p>
         <div class="formula">P(i, j) = τ(i, j) · e^(−λ_ev) λ_ev^i / i! · e^(−λ_dep) λ_dep^j / j!</div></section>
       <section class="panel stack"><h2>6 · Oyuncular</h2><p class="sub">Her oyuncunun gol payı, penaltısız golü ile xG'sinin ortalamasından ve beklenen süresinden hesaplanır. Gol atma olasılığı 1 − e^(−λ·pay). Bir oyuncu eksik işaretlenince hücum payının %45'i takımın λ'sından düşülür; savunma oyuncuları ve kaleci için rakibin λ'sı artar.</p></section>
     </div>
-    <section class="panel stack"><h2>Geriye dönük test</h2><p class="sub">${fDay.format(new Date(b.from))} ${b.from.slice(0, 4)} tarihinden bugüne ${b.n} maç, her biri yalnızca kendi tarihinden önceki veriyle tahmin edildi.</p>
+    <section class="panel stack"><h2>Geriye dönük test</h2><p class="sub">${fDay.format(new Date(b.from))} ${b.from.slice(0, 4)} tarihinden bugüne ${n0(b.n)} maç, her biri yalnızca kendi tarihinden önceki veriyle tahmin edildi.${b.valid ? ` Son iki sezonda (${b.valid.n} maç) isabet ${pct(b.valid.acc, 1)}.` : ''}</p>
       <div class="tiles">${[[pct(b.acc, 1), 'Favori sonucu tuttu'], [pct(b.baseAcc, 1), 'Kıyas: hep ev sahibi'], [nf(b.rps, 3), 'RPS (düşük iyi)'], [nf(b.baseRps, 3), 'Kıyas RPS: sabit oranlar'], [pct(b.ou25, 1), '2,5 alt/üst isabeti'], [pct(b.btts, 1), 'Karşılıklı gol isabeti'], [pct(b.exact, 1), 'Tam skor isabeti'], [nf(b.logloss, 3), 'Log kayıp']].map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
       <div class="scroll"><table><thead><tr><th class="l">Favoriye verilen olasılık</th><th>Maç</th><th>Ortalama tahmin</th><th>Gerçekleşen</th></tr></thead><tbody>${b.calib.filter(c => c.n).map(c => `<tr><td class="l">${pct(c.lo)} – ${pct(Math.min(c.hi, 1))}</td><td>${c.n}</td><td>${pct(c.pred)}</td><td>${pct(c.hit)}</td></tr>`).join('')}</tbody></table></div>
       <div class="row">${b.bySeason.map(s => `<span class="tag">${s.season}-${String(s.season + 1).slice(2)}: ${s.n} maç · isabet ${pct(s.acc, 1)} · RPS ${nf(s.rps, 3)}</span>`).join('')}</div>
-      <p class="sub">Parametreler (${b.grid} kombinasyon) bu pencerede en düşük RPS'ye göre seçildi; bu yüzden gelecekteki isabet buradaki rakamların biraz altında kalabilir.</p></section>
+      <p class="sub">İsabet oranı tek başına gürültülüdür: bu büyüklükte bir testte ±1,5 puan şansla oynar. Ayarlar aynı pencerede seçildiği için gelecekteki isabet buradaki rakamların biraz altında kalabilir.${b.market ? ` Kıyas için: maç öncesi bahis oranlarının favorisi son iki sezonun oranı bulunan ${b.market.n} maçında ${pct(b.market.market, 1)}, modelin favorisi aynı maçlarda ${pct(b.market.model, 1)} oranında tuttu.` : ''}</p></section>
+    <section class="panel"><h2>Denenen ve kapalı tutulan faktörler</h2><div class="prose"><p>Aşağıdakilerin her biri önce eski sezonlarda, sonra son iki sezonda ayrı ayrı ölçüldü. İkisinde de tahmini iyileştirmeyen faktör modele alınmadı.</p><ul>
+      <li><b>Takıma özgü saha avantajı:</b> eski sezonlarda iyi göründü, son iki sezonda tahmini belirgin biçimde kötüleştirdi. Az maçla ölçülen saha etkisi büyük ölçüde gürültü.</li>
+      <li><b>Elo ile harmanlama:</b> xG tabanlı güç katsayılarının üzerine ek bilgi katmadı. Elo yalnızca güç göstergesi olarak sunulur.</li>
+      <li><b>Penaltısız xG:</b> fark yaratmadı.</li>
+      <li><b>Kaleci performansı (kurtarılan beklenen gol) ve bitiricilik:</b> ikisi de tahmini kötüleştirdi; bu sapmalar bir sonraki maça taşınmıyor.</li>
+      <li><b>Dinlenme süresi ve Avrupa takvimi:</b> ölçülebilir etki bulunmadı.</li>
+      <li><b>Olasılıkları keskinleştirme:</b> kadro değeri eklendikten sonra kalibrasyon zaten yerine oturdu.</li>
+      <li><b>O maçın gerçek ilk 11'inin değeri:</b> son 5 maç ortalamasına göre ek kazanç getirmedi.</li>
+      <li><b>Bahis oranlarını tahmine karıştırmak:</b> eski sezonların oran verisi güvenilir değil; temiz olan son iki sezonda isabete katkısı görülmedi. Oranlar yalnızca maç sayfasında karşılaştırma olarak gösterilir.</li></ul></div></section>
     <section class="panel"><h2>Sınırlar</h2><div class="prose"><ul>
       <li>Sakat ve cezalı listesi yalnızca yaklaşan iki hafta için ve kaynağın bildirdiği kadarıyla gelir; son dakika gelişmelerini maç sayfasındaki senaryo bölümünden kendiniz işaretleyebilirsiniz.</li>
       <li>Transfer ve teknik direktör değişikliklerinin etkisi modele ancak yeni maçlar oynandıkça yansır.</li>
@@ -622,7 +636,7 @@ function pdfBlocks(fx, o, ins) {
   // kapak ve özet
   B.push(`<div><div class="eyebrow">${esc(D.season)} Süper Lig · ${wkLabel(fx.wk)} · ${fDayL.format(d)} ${fTime.format(d)}</div><h1 style="margin-top:4px;font-size:1.9rem">${esc(H.name)} – ${esc(A.name)}</h1></div>`);
   B.push(`<section class="panel stack" style="gap:12px"><div class="hero">${side(H, fx.h)}<div class="c"><span class="eyebrow">Beklenen gol</span><span class="xg">${nf(o.lh)} – ${nf(o.la)}</span><span class="tag">${v.label}${v.side !== 'x' && v.gap >= 0.08 ? ': ' + esc((v.side === 'h' ? H : A).name) : ''}</span><span class="sub">En olası skor <b class="num" style="font-size:1.1rem">${o.scores[0][0]}-${o.scores[0][1]}</b></span></div>${side(A, fx.a)}</div>
-    <div>${plab(o).replace('plab"', 'plab" style="font-size:1.35rem"')}${pbar(o, 'tall')}<div style="margin-top:6px">${KEY}</div></div></section>`);
+    <div>${plab(o).replace('plab"', 'plab" style="font-size:1.35rem"')}${pbar(o, 'tall')}<div style="margin-top:6px">${KEY}</div>${marketRow(fx, o)}</div></section>`);
   if (fx.info) B.push(`<div>${infoStrip(fx)}</div>`);
   B.push(panel('Maç analizi', `<div class="prose" style="max-width:none"><p>${sm[0]}</p><p>${sm[1]}</p><ul>${ins.map(i => `<li>${i.t}</li>`).join('')}</ul></div>`));
   // güç ve sezon görünümü
@@ -652,8 +666,10 @@ function pdfBlocks(fx, o, ins) {
   const xi = (t, id, lam) => panel(`${esc(t.name)} · muhtemel 11`, `${xiBlock(id, abs)}<h3 style="margin:12px 0 6px">Gol beklentisi en yüksek oyuncular</h3>${scorers(id, lam, abs, true)}`);
   B.push(`<div class="grid2">${xi(H, fx.h, o.lh)}${xi(A, fx.a, o.la)}</div>`);
   B.push(panel('Aralarındaki maçlar', h2hBlock(fx)));
-  B.push(panel('Bu rapor nasıl hazırlandı?', `<div class="prose" style="max-width:none"><p>Her maç için iki takımın beklenen golü hesaplanır; olası her skorun olasılığı bu iki sayıdan çıkar. Takım güçleri, ${M.counts.seasons} sezondan ${n0(M.counts.matchesAll)} maçla kurulan zaman ağırlıklı Poisson modelinden gelir; hedef değer gol ile xG'nin karışımıdır. Üstüne son 5 maç formu, dinlenme süresi ve eksik oyuncuların etkisi eklenir.</p>
-    <p>Geriye dönük testte ${bt.n} maçın her biri yalnızca kendi tarihinden önceki veriyle tahmin edildi: modelin favorisi maçların ${pct(bt.acc, 1)}'inde tuttu (her maçta ev sahibini seçmek ${pct(bt.baseAcc, 1)} tutuyor). Veri kaynakları: ESPN${M.fotmob ? ' ve FotMob' : ''}. Veri güncelliği: ${fStamp.format(new Date(D.dataAt))}.</p>
+  B.push(panel('Bu rapor nasıl hazırlandı?', `<div class="prose" style="max-width:none"><p>Her maç için iki takımın beklenen golü hesaplanır; olası her skorun olasılığı bu iki sayıdan çıkar. Takım güçleri, ${M.counts.seasons} sezondan ${n0(M.counts.matchesAll)} maçla kurulan zaman ağırlıklı Poisson modelinden gelir; hedef değer gol ile xG'nin karışımıdır. Üstüne kadro değeri, son 5 maç formu ve eksik oyuncuların etkisi eklenir.</p>
+    <p>Güç katsayılarının üzerine iki takımın ilk 11 piyasa değeri farkı eklenir. Takıma özgü saha avantajı, Elo harmanlaması, kaleci performansı, penaltısız xG ve dinlenme süresi de denendi; geriye dönük testte isabeti artırmadıkları için kapalı tutuluyor.</p>
+    <p>Geriye dönük testte ${n0(bt.n)} maçın her biri yalnızca kendi tarihinden önceki veriyle tahmin edildi: modelin favorisi maçların ${pct(bt.acc, 1)}'inde tuttu (her maçta ev sahibini seçmek ${pct(bt.baseAcc, 1)} tutuyor). RPS ${nf(bt.rps, 3)} (sabit oranlarla ${nf(bt.baseRps, 3)}), Brier ${nf(bt.brier, 3)}, log kayıp ${nf(bt.logloss, 3)}. Veri kaynakları: ESPN${M.fotmob ? ' ve FotMob' : ''}. Veri güncelliği: ${fStamp.format(new Date(D.dataAt))}.</p>
+    <table style="margin:2px 0 4px"><thead><tr><th class="l">Favoriye verilen olasılık</th><th>Maç</th><th>Ortalama tahmin</th><th>Gerçekleşen</th></tr></thead><tbody>${bt.calib.filter(c => c.n >= 20).map(c => `<tr><td class="l">${pct(c.lo)} – ${pct(Math.min(c.hi, 1))}</td><td>${c.n}</td><td>${pct(c.pred)}</td><td>${pct(c.hit)}</td></tr>`).join('')}</tbody></table>
     <p>Yüzdeler kesinlik değil olasılıktır; futbolda tek maçın sonucu büyük ölçüde şansa bağlıdır. Bu rapor eğlence ve içerik üretimi amaçlıdır, bahis tavsiyesi değildir.</p></div>`));
   return B;
 }
